@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- スマホ・タブレットでのピンチズームや誤操作を抑え、レスポンシブ対応を行う設定 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#18181b">
+  <link rel="manifest" href="manifest.json">
+  <title>Harmony Director — HD-W2</title>
+  <!-- モダンな欧文・等幅・日本語Webフォント（オフライン直開き時もdisplay=swapでブロックせずローカルフォントへフォールバック） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+JP:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- file:/// 直開きでもCORSエラーにならないよう、通常のdeferスクリプトとして読み込む -->
+  <script defer src="js/audioEngine.js"></script>
+  <script defer src="js/metronomeEngine.js"></script>
+  <script defer src="js/temperament.js"></script>
+  <script defer src="js/keyboardUI.js"></script>
+  <script defer src="js/main.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 一体型ハードウェア筐体 -->
+    <div class="instrument-unit">
+      <!-- 1. トップバー（筐体ブランド・デッキ切替・設定） -->
+      <header class="chassis-topbar">
+        <div class="model-brand">
+          <span class="model-code">HD-W2</span>
+          <h1 class="model-name">HARMONY DIRECTOR</h1>
+          <span class="version-tag" id="version-tag">v2.4</span>
+        </div>
+        <div class="topbar-right">
+          <div class="deck-mode-tabs" role="tablist" aria-label="機能パネル切替">
+            <button type="button" class="topbar-tab is-active" id="tab-harmony" data-deck-mode="harmony" role="tab" aria-selected="true" aria-controls="deck-harmony">
+              ハーモニー
+            </button>
+            <button type="button" class="topbar-tab" id="tab-memory" data-deck-mode="memory" role="tab" aria-selected="false" aria-controls="deck-memory">
+              メモリ
+            </button>
+            <button type="button" class="topbar-tab" id="tab-metronome" data-deck-mode="metronome" role="tab" aria-selected="false" aria-controls="deck-metronome">
+              <span class="metro-mini-dot" id="metro-mini-dot" aria-hidden="true"></span>
+              メトロ
+            </button>
+          </div>
+          <span class="keyboard-hint" id="keyboard-hint">KEY: A–L ; :  1–4:M  0:音律  ESC:停止</span>
+          <button type="button" class="topbar-btn" id="btn-settings" aria-haspopup="dialog" aria-controls="settings-modal">⚙ 設定</button>
+          <button type="button" class="topbar-btn" id="btn-fullscreen" hidden>全画面</button>
+        </div>
+      </header>
+
+      <!-- 2. アッパーデッキ（埋め込みLCDディスプレイ＋操作パネル） -->
+      <div class="upper-deck">
+        <!-- 上段：LCD窓 ＋ 音律・ホールド -->
+        <div class="deck-row-primary">
+          <section class="lcd-bay" aria-label="情報ディスプレイ">
+            <div class="lcd-screen" aria-live="polite">
+              <!-- 上段ステータス行 -->
+              <div class="lcd-status-bar">
+                <span class="status-cell status-temperament is-pure" id="status-temperament">純正律 AUTO</span>
+                <span class="status-cell status-transpose" id="status-transpose">in C</span>
+                <span class="status-cell status-pitch" id="status-pitch">442 Hz</span>
+                <span class="status-cell status-range" id="status-range">C3–C5</span>
+                <span class="status-cell status-metro" id="status-metro">♩= 120</span>
+              </div>
+
+              <!-- 中段メイン表示（記譜音・実音） -->
+              <div class="lcd-main">
+                <div class="note-chord-display is-empty" id="note-chord-display">—</div>
+                <div class="concert-pitch-display" id="concert-pitch-display" hidden></div>
+              </div>
+
+              <!-- 下段サブ表示 -->
+              <div class="lcd-sub">
+                <div class="cent-display" id="cent-display">純正律 AUTO  ·  A4 = 442 Hz</div>
+              </div>
+            </div>
+          </section>
+
+          <div class="primary-switches control-panel-part" aria-label="音律・ホールド操作">
+            <!-- 音律切替（＋純正律キー固定バー） -->
+            <section class="panel-module control-temperament">
+              <h2 class="module-label">音律</h2>
+              <div class="switch-row-2" role="group" aria-label="音律の選択">
+                <button type="button" class="ctrl-btn" data-temperament="equal" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">平均律</span>
+                </button>
+                <button type="button" class="ctrl-btn is-selected" data-temperament="pure" aria-pressed="true">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">純正律</span>
+                </button>
+              </div>
+              <!-- 純正律の基準ルート（自動判定 / 12調×長短調固定）切替バー -->
+              <div class="pure-key-bar" id="pure-key-bar" aria-label="純正律キー基準">
+                <button type="button" class="mini-btn is-selected" id="btn-pure-auto" aria-pressed="true">AUTO</button>
+                <button type="button" class="mini-btn mini-step" id="btn-pure-key-prev" aria-label="前の調">◀</button>
+                <button type="button" class="pure-key-readout" id="pure-key-value" title="クリックで長調／短調を切替" aria-label="純正律の固定調・長調短調切替">KEY: C</button>
+                <button type="button" class="mini-btn mini-step" id="btn-pure-key-next" aria-label="次の調">▶</button>
+              </div>
+            </section>
+
+            <!-- ホールド＆クリア -->
+            <section class="panel-module control-hold">
+              <h2 class="module-label">ホールド</h2>
+              <div class="switch-row-2 hold-stack">
+                <button type="button" class="ctrl-btn hold-btn" id="btn-hold" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">HOLD</span>
+                  <span class="sr-only" id="hold-indicator">OFF</span>
+                </button>
+                <button type="button" class="ctrl-btn clear-btn" id="btn-clear">
+                  <span class="btn-text">クリア</span>
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- 下段操作エリア（タブ切替時も<main>ランドマークを常に維持するためdisplay:contentsでラップ） -->
+        <main class="deck-main-wrap">
+          <!-- 下段（ハーモニーモード）：移調・基準ピッチ・音域・音色/音量 -->
+          <section class="deck-row-secondary control-panel" id="deck-harmony" role="tabpanel" aria-labelledby="tab-harmony" aria-label="ハーモニー詳細コントロール">
+          <!-- 移調（YAMAHA HD実機準拠の4ボタン） -->
+          <section class="panel-module control-transpose">
+            <h2 class="module-label">移調</h2>
+            <div class="switch-row-4" role="group" aria-label="移調キーの選択">
+              <button type="button" class="ctrl-btn is-selected" data-transpose="0" aria-pressed="true">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">C</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-transpose="-2" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">B♭</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-transpose="3" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">E♭</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-transpose="5" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">F</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 基準ピッチ -->
+          <section class="panel-module control-pitch">
+            <h2 class="module-label">基準ピッチ</h2>
+            <div class="stepper-control">
+              <button type="button" class="ctrl-btn stepper-btn" id="btn-pitch-down" aria-label="基準ピッチを下げる">−</button>
+              <div class="stepper-value" id="pitch-value">442 Hz</div>
+              <button type="button" class="ctrl-btn stepper-btn" id="btn-pitch-up" aria-label="基準ピッチを上げる">＋</button>
+            </div>
+          </section>
+
+          <!-- オクターブ（C1〜C5開始、画面外ホールド通知ドット付） -->
+          <section class="panel-module control-octave">
+            <h2 class="module-label">音域</h2>
+            <div class="stepper-control">
+              <button type="button" class="ctrl-btn stepper-btn" id="btn-oct-down" aria-label="音域を下げる">
+                ◀<span class="offscreen-dot" aria-hidden="true"></span>
+              </button>
+              <div class="stepper-value" id="octave-value">C3–C5</div>
+              <button type="button" class="ctrl-btn stepper-btn" id="btn-oct-up" aria-label="音域を上げる">
+                ▶<span class="offscreen-dot" aria-hidden="true"></span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 音色・音量（合奏向け4音色） -->
+          <section class="panel-module control-voice">
+            <h2 class="module-label">音色 / 音量</h2>
+            <div class="voice-vol-stack">
+              <div class="switch-row-4 compact" role="group" aria-label="音色の選択">
+                <button type="button" class="ctrl-btn is-selected" data-voice="organ" aria-pressed="true">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">オルガン</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-voice="brass" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">ブラス</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-voice="clarinet" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">クラ</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-voice="flute" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">フルート</span>
+                </button>
+              </div>
+              <label class="fader-control" for="volume-slider">
+                <input type="range" id="volume-slider" min="0" max="100" value="75" aria-label="マスター音量">
+                <span class="fader-readout" id="volume-value">75</span>
+              </label>
+            </div>
+          </section>
+        </section>
+
+        <!-- 下段（コード記憶モード）：M1〜M4 ワンタップ呼び出し＆記憶 -->
+        <section class="deck-row-secondary memory-panel" id="deck-memory" role="tabpanel" aria-labelledby="tab-memory" aria-label="コード記憶スロット" hidden>
+          <section class="panel-module control-memory-slots">
+            <div class="module-header-row memory-header-row">
+              <h2 class="module-label">コード記憶 (M1–M4)</h2>
+              <div class="memory-preset-bar" role="group" aria-label="吹奏楽カデンツプリセット読込">
+                <span class="preset-caption">読込:</span>
+                <button type="button" class="mini-btn preset-btn" data-memory-preset="C">C</button>
+                <button type="button" class="mini-btn preset-btn" data-memory-preset="Bb">B♭</button>
+                <button type="button" class="mini-btn preset-btn" data-memory-preset="Eb">E♭</button>
+                <button type="button" class="mini-btn preset-btn" data-memory-preset="F">F</button>
+              </div>
+            </div>
+            <div class="switch-row-4 memory-slot-grid" role="group" aria-label="コード記憶スロット一覧">
+              <button type="button" class="ctrl-btn memory-slot-btn" data-memory-slot="0">
+                <span class="led" aria-hidden="true"></span>
+                <span class="slot-title">M1 <span class="slot-save-badge" aria-hidden="true">上書</span></span>
+                <span class="slot-chord" id="memory-label-0">B♭ Major</span>
+              </button>
+              <button type="button" class="ctrl-btn memory-slot-btn" data-memory-slot="1">
+                <span class="led" aria-hidden="true"></span>
+                <span class="slot-title">M2 <span class="slot-save-badge" aria-hidden="true">上書</span></span>
+                <span class="slot-chord" id="memory-label-1">E♭/B♭</span>
+              </button>
+              <button type="button" class="ctrl-btn memory-slot-btn" data-memory-slot="2">
+                <span class="led" aria-hidden="true"></span>
+                <span class="slot-title">M3 <span class="slot-save-badge" aria-hidden="true">上書</span></span>
+                <span class="slot-chord" id="memory-label-2">F Major</span>
+              </button>
+              <button type="button" class="ctrl-btn memory-slot-btn" data-memory-slot="3">
+                <span class="led" aria-hidden="true"></span>
+                <span class="slot-title">M4 <span class="slot-save-badge" aria-hidden="true">上書</span></span>
+                <span class="slot-chord" id="memory-label-3">B♭ Major</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="panel-module control-memory-action">
+            <h2 class="module-label">記憶操作</h2>
+            <div class="switch-row-2">
+              <button type="button" class="ctrl-btn memory-save-btn" id="btn-memory-save" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">記憶</span>
+              </button>
+              <button type="button" class="ctrl-btn clear-btn" id="btn-memory-reset">
+                <span class="btn-text" id="memory-reset-text">初期値</span>
+              </button>
+            </div>
+          </section>
+        </section>
+
+        <!-- 下段（メトロノームモード）：駆動・テンポ・拍子・分割/音量 -->
+        <section class="deck-row-secondary metro-panel" id="deck-metronome" role="tabpanel" aria-labelledby="tab-metronome" aria-label="メトロノーム操作" hidden>
+          <!-- START / STOP / TAP -->
+          <section class="panel-module control-metro-run">
+            <div class="module-header-row">
+              <h2 class="module-label">メトロノーム</h2>
+              <span class="beat-lamp" id="metro-beat-lamp" aria-hidden="true"></span>
+            </div>
+            <div class="switch-row-2">
+              <button type="button" class="ctrl-btn metro-start-btn" id="btn-metro-toggle" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text" id="metro-toggle-text">START</span>
+              </button>
+              <button type="button" class="ctrl-btn" id="btn-metro-tap">
+                <span class="btn-text">TAP</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- テンポ (BPM) -->
+          <section class="panel-module control-metro-tempo">
+            <h2 class="module-label">テンポ (BPM)</h2>
+            <div class="stepper-control">
+              <button type="button" class="ctrl-btn stepper-btn" id="btn-tempo-down" aria-label="テンポを下げる">−</button>
+              <div class="stepper-value" id="tempo-value">♩= 120</div>
+              <button type="button" class="ctrl-btn stepper-btn" id="btn-tempo-up" aria-label="テンポを上げる">＋</button>
+            </div>
+          </section>
+
+          <!-- 拍子 (0〜6) -->
+          <section class="panel-module control-metro-beat">
+            <h2 class="module-label">拍子</h2>
+            <div class="stepper-control">
+              <button type="button" class="ctrl-btn stepper-btn" id="btn-beat-down" aria-label="拍子数を減らす">◀</button>
+              <div class="stepper-value" id="beat-value">4 拍子</div>
+              <button type="button" class="ctrl-btn stepper-btn" id="btn-beat-up" aria-label="拍子数を増やす">▶</button>
+            </div>
+          </section>
+
+          <!-- 分割・音量（4分 / 8分 / 3連 / 16分 / 裏拍） -->
+          <section class="panel-module control-metro-subdiv">
+            <h2 class="module-label">分割 / 音量</h2>
+            <div class="voice-vol-stack">
+              <div class="switch-row-5 compact" role="group" aria-label="リズム分割の選択">
+                <button type="button" class="ctrl-btn is-selected" data-subdiv="1" aria-pressed="true">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">4分</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-subdiv="2" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">8分</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-subdiv="3" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">3連</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-subdiv="4" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">16分</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-subdiv="offbeat" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">裏拍</span>
+                </button>
+              </div>
+              <label class="fader-control" for="metro-volume-slider">
+                <input type="range" id="metro-volume-slider" min="0" max="100" value="80" aria-label="メトロノーム音量">
+                <span class="fader-readout" id="metro-volume-value">80</span>
+              </label>
+            </div>
+          </section>
+        </section>
+        </main>
+      </div>
+
+      <!-- 3. キーベッド（深紅のフェルトライン＋鍵盤） -->
+      <section class="keybed-frame" aria-label="鍵盤エリア">
+        <div class="keybed-scroll" id="keybed-scroll">
+          <div class="keyboard-stage" id="keyboard-stage">
+            <div class="keybed-felt" aria-hidden="true"></div>
+            <!-- keyboardUI.js により白鍵・黒鍵が生成されるコンテナ -->
+            <div class="keyboard" id="keyboard" role="group" aria-label="ハーモニーディレクター鍵盤"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 4. 詳細設定モーダル（app-shell内に置くことで縦持ち90度回転時にも正しい横向きで表示される） -->
+    <div class="settings-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+      <div class="settings-dialog">
+        <header class="settings-header">
+          <h2 class="settings-title" id="settings-title">詳細設定</h2>
+          <button type="button" class="topbar-btn" id="btn-settings-close" aria-label="設定を閉じる">閉じる</button>
+        </header>
+
+        <div class="settings-body">
+          <!-- 同時打鍵安定化 -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">同時打鍵ピッチ安定化</div>
+              <div class="setting-desc">和音打鍵直後の時間窓内で高速に純正律へ収束させます</div>
+            </div>
+            <button type="button" class="ctrl-btn setting-toggle is-selected" id="set-stabilize-attack" aria-pressed="true">
+              <span class="led" aria-hidden="true"></span>
+              <span class="btn-text" id="set-stabilize-attack-text">ON</span>
+            </button>
+          </div>
+
+          <!-- 同時打鍵窓 -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">同時打鍵判定窓</div>
+              <div class="setting-desc">同時押しとみなす時間範囲（0〜120 ms）</div>
+            </div>
+            <div class="setting-slider-wrap">
+              <input type="range" id="set-attack-window" min="0" max="120" step="5" value="45" aria-label="同時打鍵判定窓">
+              <span class="fader-readout wide" id="set-attack-window-val">45 ms</span>
+            </div>
+          </div>
+
+          <!-- 同時打鍵高速収束時間 -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">同時打鍵収束時間</div>
+              <div class="setting-desc">窓内で和音が揃った際の高速収束（1〜50 ms）</div>
+            </div>
+            <div class="setting-slider-wrap">
+              <input type="range" id="set-fast-snap" min="1" max="50" step="1" value="6" aria-label="同時打鍵収束時間">
+              <span class="fader-readout wide" id="set-fast-snap-val">6 ms</span>
+            </div>
+          </div>
+
+          <!-- 持続音ピッチ遷移時間 -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">持続音ピッチ遷移時間</div>
+              <div class="setting-desc">HOLD中や音律切替時の滑らかさ（1〜200 ms）</div>
+            </div>
+            <div class="setting-slider-wrap">
+              <input type="range" id="set-pitch-glide" min="1" max="200" step="1" value="25" aria-label="持続音ピッチ遷移時間">
+              <span class="fader-readout wide" id="set-pitch-glide-val">25 ms</span>
+            </div>
+          </div>
+
+          <!-- 倍音位相分散 -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">倍音位相分散 (Schroeder位相)</div>
+              <div class="setting-desc">純正律での倍音打ち消し合いによる音色ムラを軽減します</div>
+            </div>
+            <button type="button" class="ctrl-btn setting-toggle is-selected" id="set-phase-dispersion" aria-pressed="true">
+              <span class="led" aria-hidden="true"></span>
+              <span class="btn-text" id="set-phase-dispersion-text">ON</span>
+            </button>
+          </div>
+
+          <!-- 属七の第7音タイプ -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">属七(7th)の第7音</div>
+              <div class="setting-desc">AUTO時の属七・9thに適用。16:9=機能和声向け(既定) / 7:4=倍音列の自然七度(かなり低め) / 9:5=高め</div>
+            </div>
+            <div class="switch-row-3 setting-choices" role="group" aria-label="属七の第7音設定">
+              <button type="button" class="ctrl-btn is-selected" data-dom7-mode="pythagorean16_9" aria-pressed="true">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">16:9 (-4c)</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-dom7-mode="harmonic7_4" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">7:4 (-31c)</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-dom7-mode="just9_5" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">9:5 (+18c)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 鍵盤ラベル表示 -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">鍵盤ラベル表示</div>
+              <div class="setting-desc">鍵盤上の音名およびPCキー表記を切り替えます</div>
+            </div>
+            <div class="switch-row-3 setting-choices" role="group" aria-label="鍵盤ラベル表示">
+              <button type="button" class="ctrl-btn is-selected" data-label-mode="c_only" aria-pressed="true">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">C音のみ</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-label-mode="all_white" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">全白鍵</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-label-mode="with_shortcut" id="btn-label-shortcut" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">キー付</span>
+              </button>
+            </div>
+          </div>
+          <!-- 鍵盤の横幅スケール -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">鍵盤の横幅</div>
+              <div class="setting-desc">鍵盤1本あたりの横幅を調整します（40〜180%、狭くすると表示音域が広がります）</div>
+            </div>
+            <div class="setting-slider-wrap">
+              <input type="range" id="set-key-width" min="40" max="180" step="5" value="100" aria-label="鍵盤の横幅">
+              <span class="fader-readout wide" id="set-key-width-val">100%</span>
+            </div>
+          </div>
+        </div>
+
+        <footer class="settings-footer">
+          <button type="button" class="ctrl-btn clear-btn" id="btn-settings-reset">
+            <span class="btn-text">初期値に戻す</span>
+          </button>
+          <button type="button" class="ctrl-btn" id="btn-settings-done">
+            <span class="btn-text">完了</span>
+          </button>
+        </footer>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>temperament.js 回帰テスト</title>
+  <!-- file:/// 直開きでも動作するよう通常スクリプトとして読み込む -->
+  <script src="../js/temperament.js"></script>
+</head>
+<body>
+  <pre id="result"></pre>
+  <script>
+    (function () {
+      'use strict';
+
+      const lines = [];
+      let pass = 0;
+      let fail = 0;
+      const TOL = 0.05;
+      const BASE = { temperament: 'pure', transpose: 0, a4Pitch: 442 };
+
+      // 記譜ピッチクラス -> セント値 の対応表を作る（表記の差を避けるためpcで比較）
+      function centsByPc(midis, opts) {
+        const res = HD.Temperament.analyze(midis, Object.assign({}, BASE, opts));
+        const seen = [];
+        midis.forEach((m) => {
+          const pc = ((m % 12) + 12) % 12;
+          if (!seen.includes(pc)) seen.push(pc);
+        });
+        const map = {};
+        seen.forEach((pc, i) => {
+          map[pc] = res.centEntries[i] ? res.centEntries[i].cents : NaN;
+        });
+        return { map, res };
+      }
+
+      // expected: { pc: cents }
+      function check(name, midis, opts, expected) {
+        const { map } = centsByPc(midis, opts);
+        const errors = [];
+        Object.keys(expected).forEach((pc) => {
+          const actual = map[pc];
+          if (!(Math.abs(actual - expected[pc]) <= TOL)) {
+            errors.push(`pc${pc}: 期待${expected[pc]} 実測${actual}`);
+          }
+        });
+        if (errors.length === 0) {
+          pass += 1;
+          lines.push(`PASS ${name}`);
+        } else {
+          fail += 1;
+          lines.push(`FAIL ${name} ${errors.join(' / ')}`);
+        }
+      }
+
+      function checkValue(name, actual, expected) {
+        if (actual === expected) {
+          pass += 1;
+          lines.push(`PASS ${name}`);
+        } else {
+          fail += 1;
+          lines.push(`FAIL ${name} 期待${expected} 実測${actual}`);
+        }
+      }
+
+      try {
+        const G7 = [55, 59, 62, 65];
+        // pc: G=7, B=11, D=2, F=5
+        check('1 AUTO既定 G7 → F=-3.91 (16:9)', G7, {}, { 7: 0, 11: -13.69, 2: 1.96, 5: -3.91 });
+        check('2 AUTO 7:4 G7 → F=-31.17', G7, { dom7Mode: 'harmonic7_4' }, { 7: 0, 11: -13.69, 2: 1.96, 5: -31.17 });
+        check('3 AUTO 9:5 G7 → F=+17.60', G7, { dom7Mode: 'just9_5' }, { 7: 0, 11: -13.69, 2: 1.96, 5: 17.60 });
+        check('4 AUTO C Major', [60, 64, 67], {}, { 0: 0, 4: -13.69, 7: 1.96 });
+        check('5 AUTO Dm7', [62, 65, 69, 72], {}, { 2: 0, 5: 15.64, 9: 1.96, 0: 17.60 });
+        check('6 AUTO G7sus4', [55, 60, 62, 65], {}, { 7: 0, 0: -1.96, 2: 1.96, 5: -3.91 });
+        check('7 KEY C G7', G7, { pureRootMode: 'key', pureRootPc: 0 }, { 7: 1.96, 11: -11.73, 2: 3.91, 5: -1.96 });
+        check('8 KEY C (7:4設定) B♭ Major は16:9のまま', [58, 62, 65],
+          { pureRootMode: 'key', pureRootPc: 0, dom7Mode: 'harmonic7_4' }, { 10: -3.91, 2: 3.91, 5: -1.96 });
+        check('9 平均律 G7 → 全0', G7, { temperament: 'equal' }, { 7: 0, 11: 0, 2: 0, 5: 0 });
+        checkValue('10 AUTO G7 和音名', centsByPc(G7, {}).res.writtenChord, 'G7');
+        check('11 in B♭ + KEY実音B♭ 記譜C Major', [60, 64, 67],
+          { transpose: -2, pureRootMode: 'key', pureRootPc: 10 }, { 0: 0, 4: -13.69, 7: 1.96 });
+        check('12 AUTO C9 (9th) → B♭=-3.91', [48, 52, 55, 58, 62], {}, { 0: 0, 4: -13.69, 7: 1.96, 10: -3.91, 2: 3.91 });
+        check('13 AUTO 転回 G7/B', [59, 62, 65, 67], {}, { 7: 0, 11: -13.69, 2: 1.96, 5: -3.91 });
+        check('14 不正なdom7Mode → 既定16:9', G7, { dom7Mode: 'xxx' }, { 5: -3.91 });
+        check('15 KEY Am(短調) Am (i)', [57, 60, 64],
+          { pureRootMode: 'key', pureRootPc: 9, pureKeyScale: 'minor' }, { 9: 0, 0: 15.64, 4: 1.96 });
+        check('16 KEY Am(短調) Dm (iv)', [50, 53, 57],
+          { pureRootMode: 'key', pureRootPc: 9, pureKeyScale: 'minor' }, { 2: -1.96, 5: 13.69, 9: 0 });
+        check('17 KEY Am(短調) E Major (V)', [52, 56, 59],
+          { pureRootMode: 'key', pureRootPc: 9, pureKeyScale: 'minor' }, { 4: 1.96, 8: -11.73, 11: 3.91 });
+        check('18 KEY Am(短調) C Major (♭III)', [60, 64, 67],
+          { pureRootMode: 'key', pureRootPc: 9, pureKeyScale: 'minor' }, { 0: 15.64, 4: 1.96, 7: 17.60 });
+      } catch (err) {
+        fail += 1;
+        lines.push(`FAIL 例外 ${err && err.message}`);
+      }
+
+      lines.push(`SUMMARY pass=${pass} fail=${fail}`);
+      document.getElementById('result').textContent = lines.join('\n');
+    })();
+  </script>
+</body>
+</html>
