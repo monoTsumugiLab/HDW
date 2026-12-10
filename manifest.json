@@ -1,0 +1,9 @@
+{
+  "name": "Harmony Director — HD-W2",
+  "short_name": "HD-W2",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#111113",
+  "theme_color": "#18181b"
+}

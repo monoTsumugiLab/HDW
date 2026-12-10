@@ -1,0 +1,1890 @@
+/* ==========================================================================
+   Harmony Director on Web - マットグラファイト・ハードウェア調スタイルシート
+   PC・タブレット（2オクターブ）とスマートフォン縦画面（1オクターブ）の両対応
+   ========================================================================== */
+
+:root {
+  --bg-page: #111113;
+  --chassis-bg: #1d1d20;
+  --panel-surface: #232327;
+  --panel-recess: #141417;
+  --hairline: #323237;
+
+  --text-main: #ececef;
+  --text-label: #8e8e95;
+  --text-dim: #66666d;
+
+  --lcd-bg: #0c0e0d;
+  --lcd-text: #e4e8e1;
+  --lcd-sub: #7a8278;
+  --lcd-amber: #f59e0b;
+  --lcd-green: #4ade80;
+
+  --led-off: #161619;
+  --led-amber: #f59e0b;
+  --led-green: #22c55e;
+  --led-orange: #f97316;
+  --led-red: #ef4444;
+
+  /* 現代的なジオメトリック欧文＋クリーンな日本語UIフォント、および数値・音名用のモダン等幅フォント */
+  --ui-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Segoe UI Symbol", "Noto Sans JP", "Hiragino Sans", "BIZ UDPGothic", "Yu Gothic UI", sans-serif;
+  --mono-font: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", "Consolas", "Segoe UI Symbol", "Noto Sans JP", "BIZ UDGothic", monospace;
+  --key-width-scale: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  font-family: var(--ui-font);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "palt";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ==========================================================================
+   全体レイアウト・一体型ハードウェア筐体
+   ========================================================================== */
+.app-shell {
+  min-height: 100dvh;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.instrument-unit {
+  background: linear-gradient(180deg, #242429 0%, var(--chassis-bg) 100%);
+  border: 1px solid #393940;
+  border-radius: 8px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 1. トップバー（筐体ブランド表記） */
+.chassis-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  background: #18181b;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.model-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.model-code {
+  font-family: var(--mono-font);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--lcd-amber);
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-radius: 3px;
+}
+
+.model-name {
+  margin: 0;
+  font-family: var(--ui-font);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #e4e4e7;
+}
+
+.version-tag {
+  font-family: var(--mono-font);
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  letter-spacing: 0.04em;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ハーモニー / メトロノーム切替タブ */
+.deck-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  background: #111114;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.topbar-tab {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-label);
+  font-family: inherit;
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.topbar-tab:hover {
+  color: #e4e4e7;
+}
+
+.topbar-tab.is-active {
+  background: #2b2b32;
+  color: #ffffff;
+  box-shadow: inset 0 -2px 0 var(--lcd-amber);
+}
+
+.metro-mini-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3f3f46;
+  transition: background-color 0.05s ease, box-shadow 0.05s ease;
+}
+
+.metro-mini-dot.is-accent {
+  background: var(--led-green);
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.9);
+}
+
+.metro-mini-dot.is-beat {
+  background: var(--led-amber);
+  box-shadow: 0 0 5px rgba(245, 158, 11, 0.85);
+}
+
+.topbar-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline);
+  background: #232328;
+  color: #d4d4d8;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.topbar-btn:hover {
+  background: #2f2f36;
+  color: #ffffff;
+}
+
+.topbar-btn[hidden] {
+  display: none;
+}
+
+.keyboard-hint {
+  font-family: var(--mono-font);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  transition: color 0.15s ease;
+}
+
+.keyboard-hint.is-warning {
+  font-family: inherit;
+  color: var(--lcd-amber);
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   2. アッパーデッキ（LCD窓 ＋ 操作パネルを1pxヘアラインで区切る）
+   ========================================================================== */
+.upper-deck {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background: var(--hairline);
+  gap: 1px;
+  border-bottom: 1px solid #0e0e10;
+}
+
+/* 上段：LCD窓 ＋ 音律・ホールド */
+.deck-row-primary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 1px;
+  background: var(--hairline);
+}
+
+/* 埋め込みLCD窓 */
+.lcd-bay {
+  background: var(--panel-surface);
+  padding: 10px 12px;
+  display: flex;
+  align-items: stretch;
+}
+
+.lcd-screen {
+  width: 100%;
+  background: var(--lcd-bg);
+  border: 1px solid #09090b;
+  border-radius: 5px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.05);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lcd-status-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  align-items: center;
+  gap: 6px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 6px;
+}
+
+.status-cell {
+  font-family: var(--mono-font);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #a1a1aa;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.status-temperament.is-equal {
+  color: var(--lcd-amber);
+}
+
+.status-temperament.is-pure {
+  color: var(--lcd-green);
+}
+
+.status-transpose.is-transposed {
+  color: var(--lcd-amber);
+}
+
+.status-metro {
+  margin-left: auto;
+  color: #8e8e95;
+}
+
+.status-metro.is-running {
+  color: var(--lcd-green);
+}
+
+.lcd-main {
+  height: 3.1rem;
+  min-height: 3.1rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+.note-chord-display {
+  font-family: var(--mono-font);
+  font-size: clamp(1.15rem, 2.5vw, 1.52rem);
+  font-weight: 600;
+  color: var(--lcd-text);
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.note-chord-display > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-chord-display .chord-tag {
+  color: var(--lcd-green);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.note-chord-display.is-equal-mode .chord-tag {
+  color: var(--lcd-amber);
+}
+
+.note-chord-display.is-empty {
+  color: #4b524a;
+}
+
+.concert-pitch-display {
+  font-family: var(--mono-font);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--lcd-amber);
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lcd-sub {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 5px;
+}
+
+.cent-display {
+  display: block;
+  font-family: var(--mono-font);
+  font-size: 0.72rem;
+  color: var(--lcd-sub);
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  height: 1.05rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 音律・ホールド部 */
+.primary-switches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--hairline);
+}
+
+/* 下段：移調・基準ピッチ・音域・音色/音量（またはメトロノーム） */
+.deck-main-wrap {
+  display: contents;
+}
+
+.deck-row-secondary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.88fr) minmax(0, 0.92fr) minmax(0, 1.65fr);
+  gap: 1px;
+  background: var(--hairline);
+}
+
+.deck-row-secondary[hidden] {
+  display: none !important;
+}
+
+.module-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.beat-lamp {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--led-off);
+  border: 1px solid rgba(0, 0, 0, 0.65);
+  transition: background-color 0.05s ease, box-shadow 0.05s ease;
+}
+
+.beat-lamp.is-accent {
+  background: var(--led-green);
+  border-color: rgba(34, 197, 94, 0.7);
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.95);
+}
+
+.beat-lamp.is-beat {
+  background: var(--led-amber);
+  border-color: rgba(245, 158, 11, 0.7);
+  box-shadow: 0 0 7px rgba(245, 158, 11, 0.9);
+}
+
+.panel-module {
+  background: var(--panel-surface);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  min-width: 0;
+}
+
+.module-label {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-label);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   物理タクタイルスイッチ ＋ LEDインジケータ
+   ========================================================================== */
+.ctrl-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  position: relative;
+  border: 1px solid #141417;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #313137 0%, #26262b 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 #101012;
+  color: #d4d4d8;
+  min-height: 40px;
+  padding: 7px 6px 5px;
+  font-family: inherit;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "palt";
+  font-size: 0.79rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background 0.08s ease, transform 0.05s ease, box-shadow 0.08s ease;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ctrl-btn:hover {
+  background: linear-gradient(180deg, #383840 0%, #2c2c32 100%);
+  color: #ffffff;
+}
+
+.ctrl-btn:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.ctrl-btn .btn-text {
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* スイッチ上部の小型LEDスリット */
+.led {
+  display: block;
+  width: 14px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: var(--led-off);
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+/* 選択状態：背景をベタ塗りせず、LED点灯＋微かな押し込み質感で表現 */
+.ctrl-btn.is-selected {
+  background: linear-gradient(180deg, #27272c 0%, #2b2b31 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 0 #101012;
+}
+
+.ctrl-btn.is-selected .led {
+  background: var(--led-amber);
+  border-color: rgba(245, 158, 11, 0.6);
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.75);
+}
+
+/* 純正律選択時のグリーンLED */
+.ctrl-btn[data-temperament="pure"].is-selected .led {
+  background: var(--led-green);
+  border-color: rgba(34, 197, 94, 0.6);
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.75);
+}
+
+/* 移調(C以外)選択時のオレンジLED */
+.ctrl-btn[data-transpose="-2"].is-selected .led,
+.ctrl-btn[data-transpose="3"].is-selected .led,
+.ctrl-btn[data-transpose="5"].is-selected .led {
+  background: var(--led-orange);
+  border-color: rgba(249, 115, 22, 0.6);
+  box-shadow: 0 0 6px rgba(249, 115, 22, 0.8);
+}
+
+/* HOLDオン時のレッドLED */
+.hold-btn.is-holding {
+  background: linear-gradient(180deg, #282426 0%, #2d2628 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 #101012;
+}
+
+.hold-btn.is-holding .led {
+  background: var(--led-red);
+  border-color: rgba(239, 68, 68, 0.7);
+  box-shadow: 0 0 7px rgba(239, 68, 68, 0.85);
+}
+
+.clear-btn:hover {
+  color: #fca5a5;
+}
+
+.metro-start-btn.is-running {
+  background: linear-gradient(180deg, #242b26 0%, #263029 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 #101012;
+}
+
+.metro-start-btn.is-running .led {
+  background: var(--led-green);
+  border-color: rgba(34, 197, 94, 0.7);
+  box-shadow: 0 0 7px rgba(34, 197, 94, 0.9);
+}
+
+/* ボタングリッド配置 */
+.switch-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.switch-row-2.hold-stack {
+  flex: 1;
+  align-items: stretch;
+}
+
+.switch-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.switch-row-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.switch-row-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+/* 純正律キー基準（AUTO / 12調固定）切替バー */
+.pure-key-bar {
+  display: grid;
+  grid-template-columns: auto 26px 1fr 26px;
+  align-items: center;
+  gap: 4px;
+  padding-top: 2px;
+  transition: opacity 0.15s ease;
+}
+
+.pure-key-bar.is-disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.mini-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid #141417;
+  border-radius: 4px;
+  background: #29292f;
+  color: #b4b4bc;
+  font-family: var(--mono-font);
+  font-size: 0.65rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mini-btn:disabled {
+  cursor: not-allowed;
+}
+
+.mini-btn.mini-step {
+  padding: 0;
+}
+
+.mini-btn.is-selected {
+  background: #233329;
+  border-color: rgba(34, 197, 94, 0.55);
+  color: var(--lcd-green);
+}
+
+.pure-key-readout {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 0 4px;
+  font-family: var(--mono-font);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--lcd-text);
+  text-align: center;
+  background: var(--panel-recess);
+  border: 1px solid #0e0e10;
+  border-radius: 3px;
+  height: 24px;
+  line-height: 22px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.pure-key-readout:hover:not(:disabled) {
+  background: #1b1b20;
+  border-color: #3f3f46;
+}
+
+.pure-key-readout:disabled {
+  cursor: not-allowed;
+}
+
+.pure-key-readout.is-key-fixed {
+  color: var(--lcd-green);
+  border-color: rgba(34, 197, 94, 0.4);
+}
+
+.pure-key-readout.is-key-fixed.is-minor {
+  color: var(--lcd-amber);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+/* 音域ボタン内の画面外HOLD通知ドット */
+.stepper-btn {
+  position: relative;
+}
+
+.offscreen-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--led-amber);
+  box-shadow: 0 0 5px rgba(245, 158, 11, 0.9);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.stepper-btn.has-offscreen-notes .offscreen-dot {
+  opacity: 1;
+}
+
+/* コード記憶パネル（M1-M4スロット＋記憶操作） */
+.deck-row-secondary.memory-panel {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1.35fr);
+}
+
+.memory-header-row {
+  min-width: 0;
+}
+
+.memory-preset-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.preset-caption {
+  font-size: 0.62rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+  margin-right: 1px;
+}
+
+.mini-btn.preset-btn {
+  height: 19px;
+  padding: 0 6px;
+  font-size: 0.62rem;
+  border-radius: 3px;
+}
+
+.mini-btn.preset-btn:hover {
+  background: #33333b;
+  color: #ffffff;
+}
+
+.memory-slot-btn {
+  gap: 3px;
+  padding: 6px 4px 5px;
+}
+
+.memory-slot-btn .slot-title {
+  font-family: var(--mono-font);
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.slot-save-badge {
+  display: none;
+  font-size: 0.56rem;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(249, 115, 22, 0.28);
+  border: 1px solid rgba(249, 115, 22, 0.7);
+  color: #fed7aa;
+}
+
+.memory-slot-btn.is-save-target {
+  border-color: rgba(249, 115, 22, 0.65);
+}
+
+.memory-slot-btn.is-save-target .slot-save-badge {
+  display: inline-block;
+}
+
+.memory-slot-btn .slot-chord {
+  font-family: var(--mono-font);
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--text-label);
+  line-height: 1.1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-slot-btn.is-selected .slot-chord {
+  color: var(--lcd-amber);
+}
+
+.memory-save-btn.is-saving {
+  background: linear-gradient(180deg, #2d2520 0%, #342820 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 #101012;
+}
+
+.memory-save-btn.is-saving .led {
+  background: var(--led-orange);
+  border-color: rgba(249, 115, 22, 0.75);
+  box-shadow: 0 0 7px rgba(249, 115, 22, 0.95);
+}
+
+/* ステッパー（基準ピッチ・音域） */
+.stepper-control {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.stepper-btn {
+  min-height: 40px;
+  padding: 0;
+  font-size: 0.9rem;
+}
+
+.stepper-value {
+  font-family: var(--mono-font);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--lcd-text);
+  background: var(--panel-recess);
+  border: 1px solid #0e0e10;
+  border-radius: 4px;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.7);
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 音色・分割＆ハードウェア音量フェーダー */
+.voice-vol-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.switch-row-4.compact .ctrl-btn,
+.switch-row-5.compact .ctrl-btn {
+  min-height: 30px;
+  font-size: 0.7rem;
+  padding: 4px 2px 3px;
+  gap: 3px;
+}
+
+.switch-row-2.compact,
+.switch-row-3.compact {
+  flex: 1.15;
+}
+
+.switch-row-2.compact .ctrl-btn,
+.switch-row-3.compact .ctrl-btn {
+  min-height: 40px;
+  font-size: 0.74rem;
+  padding: 6px 3px 5px;
+}
+
+.fader-control {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fader-readout {
+  font-family: var(--mono-font);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-label);
+  min-width: 24px;
+  text-align: right;
+}
+
+.fader-readout.wide {
+  min-width: 48px;
+}
+
+/* ブラウザ標準スライダーをミキサー風フェーダーに置き換え */
+.fader-control input[type="range"],
+.setting-slider-wrap input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  min-width: 56px;
+  height: 22px;
+  background: transparent;
+  touch-action: none;
+  cursor: pointer;
+  margin: 0;
+}
+
+.fader-control input[type="range"]::-webkit-slider-runnable-track,
+.setting-slider-wrap input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 3px;
+  background: #101013;
+  border: 1px solid #09090b;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.fader-control input[type="range"]::-webkit-slider-thumb,
+.setting-slider-wrap input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 19px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #e4e4e7 0%, #a1a1aa 48%, #d4d4d8 52%, #71717a 100%);
+  border: 1px solid #18181b;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
+}
+
+.fader-control input[type="range"]::-moz-range-track,
+.setting-slider-wrap input[type="range"]::-moz-range-track {
+  height: 5px;
+  border-radius: 3px;
+  background: #101013;
+  border: 1px solid #09090b;
+}
+
+.fader-control input[type="range"]::-moz-range-thumb,
+.setting-slider-wrap input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 19px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #e4e4e7 0%, #a1a1aa 48%, #d4d4d8 52%, #71717a 100%);
+  border: 1px solid #18181b;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
+}
+
+/* ==========================================================================
+   3. キーベッド（深紅フェルト ＋ アイボリー白鍵・黒檀黒鍵）
+   ========================================================================== */
+.keybed-frame {
+  background: #121215;
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.keybed-scroll {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f46 #121215;
+}
+
+.keyboard-stage {
+  width: var(--key-width-scale, 100%);
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0 auto;
+}
+
+/* 実機ピアノ・キーボード上端の深紅フェルトライン */
+.keybed-felt {
+  height: 4px;
+  width: 100%;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #7f1d1d 0%, #450a0a 100%);
+  border-bottom: 1px solid #09090b;
+}
+
+/* 鍵盤コンテナ：白鍵が確実に100%伸びるよう明示的高さを設定 */
+.keyboard {
+  position: relative;
+  width: 100%;
+  height: clamp(220px, 35vh, 300px);
+  background: #0c0c0e;
+  padding: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.55);
+}
+
+/* 白鍵：温かみのあるアイボリー調＋下端厚み */
+.key.white-key {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+  height: 100%;
+  min-height: 0;
+  background: linear-gradient(180deg, #f1efe9 0%, #faf8f3 14%, #f4f1ea 86%, #e5e0d4 100%);
+  border: 0;
+  border-right: 1px solid #b5afa2;
+  border-bottom: 5px solid #c4beb0;
+  border-radius: 0 0 4px 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-bottom: 9px;
+  cursor: pointer;
+  z-index: 1;
+  transition: transform 0.04s ease, background 0.06s ease;
+}
+
+.key.white-key:last-of-type {
+  border-right: 0;
+}
+
+.key.white-key .key-label {
+  font-family: var(--mono-font);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #7c776c;
+  pointer-events: none;
+  letter-spacing: 0.01em;
+}
+
+.key.white-key .key-label.is-c {
+  color: #3f3b33;
+}
+
+.key .key-shortcut {
+  font-family: var(--mono-font);
+  font-size: 0.56rem;
+  font-weight: 600;
+  color: #9b9588;
+  pointer-events: none;
+  margin-top: 2px;
+}
+
+.key.black-key {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-bottom: 8px;
+}
+
+.key.black-key .key-shortcut {
+  color: #a1a1aa;
+}
+
+/* ==========================================================================
+   4. 詳細設定モーダルダイアログ
+   ========================================================================== */
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 8, 10, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+
+.settings-backdrop[hidden] {
+  display: none !important;
+}
+
+.settings-dialog {
+  width: min(35rem, 100%);
+  max-height: 92%;
+  background: var(--panel-surface);
+  border: 1px solid #3f3f46;
+  border-radius: 7px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #18181b;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.settings-title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-main);
+}
+
+.settings-body {
+  padding: 10px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.setting-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.setting-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.setting-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.setting-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.setting-desc {
+  font-size: 0.69rem;
+  color: var(--text-label);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.setting-toggle {
+  min-width: 4.5rem;
+  min-height: 2.25rem;
+}
+
+.setting-choices {
+  flex-shrink: 0;
+  min-width: 10.625rem;
+}
+
+.setting-choices .ctrl-btn {
+  min-height: 2.25rem;
+  font-size: 0.72rem;
+  padding: 0.25rem 0.375rem;
+}
+
+/* 3択設定（属七タイプ・鍵盤ラベル）は文字切れしないよう幅を確保し折り返しを禁止 */
+.setting-choices.switch-row-3 {
+  min-width: 13.5rem;
+}
+
+.setting-choices .btn-text {
+  white-space: nowrap;
+}
+
+.setting-choices.switch-row-3 .ctrl-btn {
+  padding: 0.25rem 0.2rem;
+  font-size: 0.68rem;
+}
+
+.setting-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 11rem;
+}
+
+.settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  background: #18181b;
+  border-top: 1px solid var(--hairline);
+}
+
+.settings-footer .ctrl-btn {
+  min-height: 34px;
+  min-width: 100px;
+  font-size: 0.76rem;
+}
+
+/* 黒鍵：マット黒檀調の立体ベベル */
+.key.black-key {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  position: absolute;
+  top: 0;
+  height: 61%;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #27272b 0%, #19191c 74%, #2d2d33 100%);
+  border: 0;
+  border-left: 2px solid #323238;
+  border-right: 2px solid #09090b;
+  border-bottom: 7px solid #09090b;
+  border-radius: 0 0 3px 3px;
+  box-shadow: 0 4px 7px rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+  z-index: 3;
+  transition: transform 0.04s ease, background 0.06s ease;
+}
+
+/* 打鍵中（アクティブ）状態：自然な沈み込み＋アンバーインジケータ */
+.key.white-key.is-active {
+  background: linear-gradient(180deg, #e7e2d6 0%, #f1ede4 22%, #ebe5d8 100%);
+  border-bottom-width: 2px;
+  transform: translateY(2px);
+}
+
+.key.white-key.is-active::after {
+  content: "";
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: #d97706;
+  box-shadow: 0 0 5px rgba(217, 119, 6, 0.7);
+}
+
+.key.white-key.is-active .key-label {
+  color: #92400e;
+}
+
+.key.black-key.is-active {
+  background: linear-gradient(180deg, #3a3a40 0%, #242428 85%, #18181b 100%);
+  border-bottom-width: 4px;
+  transform: translateX(-50%) translateY(2px);
+}
+
+.key.black-key.is-active::after {
+  content: "";
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  bottom: 4px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.8);
+}
+
+/* HOLD保持中状態（押下中でないもの）：オレンジレッドのマーカー */
+.key.white-key.is-held:not(.is-active) {
+  background: linear-gradient(180deg, #f3ede0 0%, #f5efe2 100%);
+  border-bottom-color: #d97706;
+}
+
+.key.white-key.is-held:not(.is-active)::after {
+  content: "";
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: #ea580c;
+  box-shadow: 0 0 5px rgba(234, 88, 12, 0.75);
+}
+
+.key.white-key.is-held:not(.is-active) .key-label {
+  color: #9a3412;
+}
+
+.key.black-key.is-held:not(.is-active) {
+  background: linear-gradient(180deg, #322b29 0%, #221d1b 82%, #181413 100%);
+  border-bottom-color: #9a3412;
+}
+
+.key.black-key.is-held:not(.is-active)::after {
+  content: "";
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  bottom: 4px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: #f97316;
+  box-shadow: 0 0 6px rgba(249, 115, 22, 0.85);
+}
+
+/* ==========================================================================
+   レスポンシブ調整（PC比例最大化 ＋ PC狭幅フォールバック ＋ スマホ強制横画面）
+   ========================================================================== */
+
+/* PC・大画面ディスプレイ：楽器の自然な縦横比（1.58:1 〜 2.12:1）を厳守したまま画面いっぱいへ比例最大化する */
+@media (min-width: 981px) and (min-height: 541px) and (hover: hover),
+       (min-width: 1181px) and (min-height: 541px) {
+  html {
+    --pc-unit-w: min(calc(100vw - 16px), calc((100vh - 16px) * 2.12));
+    --pc-unit-h: min(calc(100vh - 16px), calc((100vw - 16px) / 1.58));
+    --pc-unit-w: min(calc(100dvw - 16px), calc((100dvh - 16px) * 2.12));
+    --pc-unit-h: min(calc(100dvh - 16px), calc((100dvw - 16px) / 1.58));
+    /* 基準サイズ（1080×590）からの縦横最小倍率に合わせてUI全体のremを等比拡大する */
+    font-size: clamp(
+      14px,
+      min(calc(var(--pc-unit-w) * 16 / 1080), calc(var(--pc-unit-h) * 16 / 590)),
+      34px
+    );
+  }
+
+  .app-shell {
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .instrument-unit {
+    width: var(--pc-unit-w);
+    height: var(--pc-unit-h);
+    border-radius: 0.5rem;
+  }
+
+  .chassis-topbar {
+    padding: 0.55rem 0.875rem;
+    gap: 0.75rem;
+  }
+
+  .topbar-tab {
+    height: 1.4rem;
+    padding: 0 0.56rem;
+  }
+
+  .topbar-btn {
+    height: 1.5rem;
+    padding: 0 0.56rem;
+  }
+
+  .metro-mini-dot {
+    width: 0.375rem;
+    height: 0.375rem;
+  }
+
+  .lcd-bay {
+    padding: 0.625rem 0.75rem;
+  }
+
+  .lcd-screen {
+    padding: 0.56rem 0.75rem;
+    gap: 0.42rem;
+    border-radius: 0.3125rem;
+  }
+
+  .lcd-main {
+    height: 3.1rem;
+    min-height: 3.1rem;
+    overflow: hidden;
+    gap: 0.2rem;
+  }
+
+  .note-chord-display {
+    font-size: 1.42rem;
+  }
+
+  .panel-module {
+    padding: 0.55rem 0.68rem;
+    gap: 0.42rem;
+  }
+
+  .beat-lamp {
+    width: 0.56rem;
+    height: 0.56rem;
+  }
+
+  .ctrl-btn {
+    min-height: 2.5rem;
+    padding: 0.42rem 0.375rem 0.3125rem;
+    gap: 0.3125rem;
+    border-radius: 0.3125rem;
+  }
+
+  .led {
+    width: 0.875rem;
+    height: 0.2rem;
+    border-radius: 0.1rem;
+  }
+
+  .pure-key-bar {
+    grid-template-columns: auto 1.625rem 1fr 1.625rem;
+    gap: 0.25rem;
+  }
+
+  .mini-btn {
+    height: 1.5rem;
+    padding: 0 0.44rem;
+    border-radius: 0.25rem;
+  }
+
+  .pure-key-readout {
+    height: 1.5rem;
+    line-height: 1.375rem;
+    border-radius: 0.2rem;
+  }
+
+  .mini-btn.preset-btn {
+    height: 1.2rem;
+    padding: 0 0.4rem;
+    border-radius: 0.2rem;
+  }
+
+  .stepper-control {
+    grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
+    gap: 0.25rem;
+  }
+
+  .stepper-btn,
+  .stepper-value,
+  .switch-row-2.compact .ctrl-btn,
+  .switch-row-3.compact .ctrl-btn {
+    min-height: 2.5rem;
+  }
+
+  .switch-row-4.compact .ctrl-btn,
+  .switch-row-5.compact .ctrl-btn {
+    min-height: 1.875rem;
+    padding: 0.25rem 0.15rem 0.2rem;
+    gap: 0.2rem;
+  }
+
+  .voice-vol-stack {
+    gap: 0.3125rem;
+  }
+
+  .fader-readout {
+    min-width: 1.6rem;
+  }
+
+  .fader-readout.wide {
+    min-width: 3.1rem;
+  }
+
+  .fader-control input[type="range"],
+  .setting-slider-wrap input[type="range"] {
+    height: 1.375rem;
+  }
+
+  .fader-control input[type="range"]::-webkit-slider-runnable-track,
+  .setting-slider-wrap input[type="range"]::-webkit-slider-runnable-track {
+    height: 0.3125rem;
+  }
+
+  .fader-control input[type="range"]::-webkit-slider-thumb,
+  .setting-slider-wrap input[type="range"]::-webkit-slider-thumb {
+    width: 0.75rem;
+    height: 1.1875rem;
+    margin-top: -0.48rem;
+  }
+
+  .keybed-frame {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0 0.625rem 0.625rem;
+  }
+
+  .keybed-felt {
+    height: 0.25rem;
+    flex-shrink: 0;
+  }
+
+  .keyboard {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .key.white-key {
+    padding-bottom: 0.56rem;
+    border-bottom-width: 0.3125rem;
+    border-radius: 0 0 0.25rem 0.25rem;
+  }
+
+  .key.black-key {
+    padding-bottom: 0.5rem;
+    border-bottom-width: 0.4375rem;
+    border-radius: 0 0 0.2rem 0.2rem;
+  }
+}
+
+/* PCデスクトップでウィンドウ幅を狭めた場合の折り返し（タッチ端末では無効） */
+@media (max-width: 980px) and (pointer: fine) {
+  .deck-row-primary {
+    grid-template-columns: 1fr;
+  }
+
+  .deck-row-secondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 699px) and (pointer: fine) {
+  .app-shell {
+    padding: 0;
+    justify-content: flex-start;
+  }
+
+  .instrument-unit {
+    min-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .keyboard-hint:not(.is-warning) {
+    display: none;
+  }
+
+  .control-transpose,
+  .control-voice,
+  .control-metro-subdiv {
+    grid-column: 1 / -1;
+  }
+
+  .keybed-frame {
+    flex: 1;
+    padding: 0 4px max(8px, env(safe-area-inset-bottom));
+  }
+
+  .keyboard {
+    height: clamp(195px, 31vh, 250px);
+    flex: 1 0 auto;
+  }
+}
+
+/* タッチ端末（スマホ・タブレット）ではPCキーヒントとキーガイド・キー付設定を隠す */
+@media (pointer: coarse) {
+  .keyboard-hint:not(.is-warning),
+  .key-shortcut,
+  #btn-label-shortcut {
+    display: none;
+  }
+}
+
+/* タッチ端末の縦持ち時：アプリ全体を90度回転して強制的に横画面表示する */
+@media (orientation: portrait) and (pointer: coarse) {
+  html,
+  body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .app-shell {
+    position: fixed;
+    top: 0;
+    left: 100vw;
+    left: 100dvw;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    height: 100dvw;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transform-origin: top left;
+    transform: rotate(90deg);
+    z-index: 10;
+  }
+
+  .settings-backdrop {
+    position: absolute;
+    inset: 0;
+    padding: 8px;
+  }
+
+  .instrument-unit {
+    width: 100%;
+    height: min(100%, calc(100vh / 1.62));
+    height: min(100%, calc(100dvh / 1.62));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding-left: env(safe-area-inset-top);
+    padding-right: env(safe-area-inset-bottom);
+  }
+
+  .keybed-frame {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .keyboard {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 92px;
+  }
+}
+
+/* タッチ端末の実機横向き時：画面全体にフィットさせる */
+@media (orientation: landscape) and (pointer: coarse) and (max-width: 1180px) {
+  html,
+  body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .app-shell {
+    width: 100vw;
+    width: 100dvw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    align-items: center;
+  }
+
+  .instrument-unit {
+    width: 100%;
+    height: min(100%, calc(100vw / 1.62));
+    height: min(100%, calc(100dvw / 1.62));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .keybed-frame {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .keyboard {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 92px;
+  }
+}
+
+/* スマホ横画面（実横向き時と90度回転時の双方）向け：縦方向をコンパクトに圧縮し鍵盤を広く保つ */
+@media (max-height: 540px), (orientation: portrait) and (pointer: coarse) and (max-width: 599px) {
+  .chassis-topbar {
+    padding: 4px 10px;
+  }
+
+  .model-name,
+  .version-tag {
+    display: none;
+  }
+
+  .deck-row-primary {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+
+  .deck-row-secondary {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 0.9fr) minmax(0, 1.7fr);
+  }
+
+  .deck-row-secondary.memory-panel {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1.35fr);
+  }
+
+  .control-transpose,
+  .control-voice,
+  .control-metro-subdiv {
+    grid-column: auto;
+  }
+
+  .lcd-bay {
+    padding: 4px 8px;
+  }
+
+  .lcd-screen {
+    padding: 4px 8px;
+    gap: 2px;
+  }
+
+  .lcd-status-bar {
+    padding-bottom: 2px;
+    gap: 3px 8px;
+  }
+
+  .status-cell {
+    font-size: 0.64rem;
+  }
+
+  .lcd-main {
+    height: 2.05rem;
+    min-height: 2.05rem;
+    overflow: hidden;
+    gap: 1px;
+  }
+
+  .note-chord-display {
+    font-size: 0.96rem;
+    gap: 2px 8px;
+  }
+
+  .concert-pitch-display {
+    font-size: 0.68rem;
+  }
+
+  .lcd-sub {
+    padding-top: 2px;
+  }
+
+  .cent-display {
+    font-size: 0.64rem;
+    height: 0.9rem;
+  }
+
+  .panel-module {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+
+  .module-label {
+    font-size: 0.58rem;
+  }
+
+  .ctrl-btn,
+  .stepper-btn,
+  .stepper-value,
+  .switch-row-2.compact .ctrl-btn,
+  .switch-row-3.compact .ctrl-btn {
+    min-height: 29px;
+    padding: 3px 3px 2px;
+    font-size: 0.7rem;
+    gap: 2px;
+  }
+
+  .switch-row-4.compact .ctrl-btn,
+  .switch-row-5.compact .ctrl-btn {
+    min-height: 26px;
+    padding: 2px 1px;
+    font-size: 0.62rem;
+    gap: 2px;
+  }
+
+  .voice-vol-stack {
+    gap: 2px;
+  }
+
+  .fader-control input[type="range"] {
+    height: 17px;
+  }
+
+  .pure-key-bar {
+    grid-template-columns: auto 24px minmax(0, 1fr) 24px;
+    gap: 3px;
+  }
+
+  .mini-btn,
+  .pure-key-readout {
+    height: 23px;
+    line-height: 21px;
+    font-size: 0.61rem;
+  }
+
+  .preset-caption {
+    display: none;
+  }
+
+  .mini-btn.preset-btn {
+    height: 18px;
+    padding: 0 4px;
+    font-size: 0.58rem;
+  }
+
+  .topbar-tab,
+  .topbar-btn {
+    height: 20px;
+    padding: 0 6px;
+    font-size: 0.64rem;
+  }
+
+  .stepper-control {
+    grid-template-columns: 26px minmax(0, 1fr) 26px;
+  }
+
+  .keybed-frame {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0 6px 5px;
+  }
+
+  .keyboard {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 92px;
+  }
+
+  .key.white-key {
+    padding-bottom: 4px;
+  }
+
+  .key.white-key .key-label {
+    font-size: 0.62rem;
+  }
+
+  /* 設定モーダルのスマホ横画面最適化 */
+  .settings-dialog {
+    max-height: 96%;
+  }
+
+  .settings-header,
+  .settings-footer {
+    padding: 6px 10px;
+  }
+
+  .settings-body {
+    padding: 7px 10px;
+    gap: 7px;
+  }
+
+  .setting-item {
+    gap: 8px;
+    padding-bottom: 6px;
+  }
+
+  .setting-name {
+    font-size: 0.74rem;
+  }
+
+  .setting-desc {
+    font-size: 0.63rem;
+  }
+
+  .setting-choices,
+  .setting-slider-wrap {
+    min-width: 145px;
+  }
+}

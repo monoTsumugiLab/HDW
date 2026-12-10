@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>metronomeEngine.js 音響均一性テスト</title>
+  <script src="../js/audioEngine.js"></script>
+  <script src="../js/metronomeEngine.js"></script>
+</head>
+<body>
+  <pre id="result">RUNNING</pre>
+  <script>
+    (async function () {
+      'use strict';
+
+      const lines = [];
+      let pass = 0;
+      let fail = 0;
+
+      function assert(name, cond, detail) {
+        if (cond) {
+          pass += 1;
+          lines.push(`PASS ${name}`);
+        } else {
+          fail += 1;
+          lines.push(`FAIL ${name} (${detail})`);
+        }
+      }
+
+      try {
+        const sr = 48000;
+        const offline = new OfflineAudioContext(1, sr * 5, sr);
+        const buffers = HD.MetronomeEngine.createClickBufferMap(offline);
+
+        // 1. 全バッファの始端・終端ゼロ振幅検査（クリックノイズ防止）
+        Object.keys(buffers).forEach((key) => {
+          const d = buffers[key].getChannelData(0);
+          assert(
+            `バッファ端ゼロ (${key})`,
+            Math.abs(d[0]) < 1e-6 && Math.abs(d[d.length - 1]) < 1e-3,
+            `start=${d[0]} end=${d[d.length - 1]}`
+          );
+        });
+
+        // 2. サブサンプル端数が出る BPM=112（25714.2857サンプル間隔）で8拍レンダリングし均一性を検証
+        const bpm = 112;
+        const stepSec = 60 / bpm;
+        const metroGain = offline.createGain();
+        metroGain.gain.value = 0.5;
+        metroGain.connect(offline.destination);
+
+        const beatTimes = [];
+        for (let i = 0; i < 8; i += 1) {
+          const t = 0.05 + i * stepSec;
+          const alignedT = Math.round(t * sr) / sr;
+          beatTimes.push(alignedT);
+          const src = offline.createBufferSource();
+          const g = offline.createGain();
+          src.buffer = buffers.quarter;
+          g.gain.value = 1.0;
+          src.connect(g);
+          g.connect(metroGain);
+          src.start(alignedT);
+        }
+
+        const rendered = await offline.startRendering();
+        const ch = rendered.getChannelData(0);
+
+        const peaks = [];
+        const rmsList = [];
+        const onsets = [];
+
+        beatTimes.forEach((t) => {
+          const i0 = Math.max(0, Math.floor((t - 0.002) * sr));
+          const i1 = Math.min(ch.length, Math.ceil((t + 0.04) * sr));
+          let pk = 0;
+          let sumSq = 0;
+          let firstOnset = -1;
+          for (let i = i0; i < i1; i += 1) {
+            const a = Math.abs(ch[i]);
+            if (a > pk) pk = a;
+            sumSq += a * a;
+            if (firstOnset < 0 && a > 0.02) firstOnset = i;
+          }
+          peaks.push(pk);
+          rmsList.push(Math.sqrt(sumSq / (i1 - i0)));
+          onsets.push(firstOnset);
+        });
+
+        const peakDiff = Math.max(...peaks) - Math.min(...peaks);
+        const rmsDiff = Math.max(...rmsList) - Math.min(...rmsList);
+        assert(
+          '8拍連続ピーク振幅が完全均一 (BPM=112 端数サンプル)',
+          peaks[0] > 0.1 && peakDiff < 0.0005,
+          `peaks=${peaks.map((p) => p.toFixed(5)).join(',')} diff=${peakDiff}`
+        );
+        assert(
+          '8拍連続RMSエネルギーが完全均一',
+          rmsDiff < 0.0005,
+          `diff=${rmsDiff}`
+        );
+
+        const expectedSamples = stepSec * sr;
+        let maxSpacingErr = 0;
+        for (let i = 1; i < onsets.length; i += 1) {
+          const err = Math.abs((onsets[i] - onsets[i - 1]) - expectedSamples);
+          if (err > maxSpacingErr) maxSpacingErr = err;
+        }
+        assert(
+          '拍間隔ジッター ±1サンプル以内 (0.02ms精度)',
+          maxSpacingErr <= 1.5,
+          `maxSpacingErr=${maxSpacingErr.toFixed(2)} samples`
+        );
+      } catch (err) {
+        fail += 1;
+        lines.push(`FAIL 例外 ${err && err.message}`);
+      }
+
+      lines.push(`SUMMARY pass=${pass} fail=${fail}`);
+      document.getElementById('result').textContent = lines.join('\n');
+    })();
+  </script>
+</body>
+</html>
