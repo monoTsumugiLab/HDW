@@ -1234,6 +1234,14 @@
       });
     });
 
+    // スマホ・タブレットでの長押しテキスト選択・ドラッグ・コンテキストメニューを抑止する
+    document.addEventListener('selectstart', (e) => e.preventDefault());
+    document.addEventListener('dragstart', (e) => e.preventDefault());
+    const unitEl = document.querySelector('.instrument-unit');
+    if (unitEl) {
+      unitEl.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+
     setupFullscreenButton();
 
     dom.temperamentBtns.forEach((btn) => {
