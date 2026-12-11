@@ -366,6 +366,9 @@
 
       // コンテキストメニュー（スマホ長押しメニュー等）を抑止
       this.container.addEventListener('contextmenu', (e) => e.preventDefault());
+      // iOS/iPadOS Safari では pointerdown の preventDefault のみでは長押し選択・拡大鏡が残るため touchstart/touchmove でも抑止する
+      this.container.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+      this.container.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
       // PC物理キーボード入力（日本語IMEオン時はProcessキーになるため警告を出して安全に無視する）
       window.addEventListener('keydown', (e) => {

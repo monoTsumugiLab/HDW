@@ -51,6 +51,9 @@ body {
   text-rendering: optimizeLegibility;
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .sr-only {
@@ -86,6 +89,17 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+/* iOS/iPadOS Safari の子要素選択バグを防ぐため、筐体・設定ダイアログ内すべてで選択と長押しメニューを禁止 */
+.instrument-unit,
+.instrument-unit *,
+.settings-dialog,
+.settings-dialog * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* 1. トップバー（筐体ブランド表記） */
