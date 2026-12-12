@@ -124,6 +124,7 @@
       this.harmonyLimiter = null;
       this.metroBusGain = null;
       this.masterSafety = null;
+      this.analysisTap = null;
       this.waves = {};
 
       // 現在発音中のボイス管理マップ（midi -> ボイス情報）
@@ -226,6 +227,11 @@
       this.harmonyLimiter.connect(this.masterSafety);
       this.masterSafety.connect(ctx.destination);
       this.metroBusGain.connect(ctx.destination);
+
+      // アナライザー内蔵音源モニター用の出力分岐タップ（destinationには接続しない）
+      this.analysisTap = ctx.createGain();
+      this.analysisTap.gain.value = 1.0;
+      this.masterSafety.connect(this.analysisTap);
     }
 
     /**
@@ -543,6 +549,20 @@
       return {
         ctx: this.ctx,
         outputNode: this.metroBusGain
+      };
+    }
+
+    /**
+     * アナライザー内蔵モニター用のハーモニー出力分岐タップを提供する
+     * @returns {{ ctx: AudioContext, sourceNode: AudioNode } | null}
+     */
+    getAnalysisTap() {
+      if (!this.unlock() || !this.ctx || !this.analysisTap) {
+        return null;
+      }
+      return {
+        ctx: this.ctx,
+        sourceNode: this.analysisTap
       };
     }
 

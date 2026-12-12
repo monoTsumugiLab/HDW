@@ -1,14 +1,14 @@
 /* ==========================================================================
-   main.js - HD-W2 v2.4 アプリケーション全体制御・永続化・メトロノーム・モーダル管理
+   main.js - HD-W3 v3.0-β アプリケーション全体制御・永続化・音色アナライザー統合
    ========================================================================== */
 (function (global) {
   'use strict';
 
   const HD = (global.HD = global.HD || {});
 
-  const STORAGE_KEY = 'harmonyDirectorV2_state';
-  // 保存データのスキーマ版（v2.4系：4=属七移行, 5=I-IV-V-I移行, 6=1-5-3移行, 7=1-IV/I-V-I移行）
-  const STATE_SCHEMA_VERSION = 7;
+  const STORAGE_KEY = 'harmonyDirectorV3_state';
+  // 保存データのスキーマ版（v3系：8=ノイズゲート既定値-36dB移行）
+  const STATE_SCHEMA_VERSION = 8;
   // 属七の第7音の既定値（temperament.js 側の定義を優先参照：16:9 = -3.91c）
   const DEFAULT_DOM7_MODE =
     (HD.Temperament && HD.Temperament.DEFAULT_DOM7_MODE) || 'pythagorean16_9';
@@ -149,6 +149,19 @@
       subdivision: 1,         // 1 | 2 | 3 | 4 | 'offbeat'
       volume: 80
     },
+    analyzer: {
+      viewMode: 'integrated', // 'integrated' | 'harmonics' | 'spectrum' | 'waveform'
+      toleranceCents: 5,      // 10 | 5 | 2
+      layoutMode: 'full',     // 'full' | 'split'
+      instrument: 'standard', // 'standard' | 'flute' | 'clarinet' | 'trumpet' | 'horn' | 'sax' | 'oboe'
+      playbackRate: 1.0,      // 1.0 | 0.75
+      bestTones: [null, null, null], // B1..B3 マイ手本保存データ
+      activeBestSlot: null,   // null | 0..2
+      isBestSaveMode: false,
+      micGainDb: 0,           // -18..18
+      noiseGateDb: -36,       // -64..-16
+      smoothing: 70           // 20..90
+    },
     settings: {
       ...(HD.AudioEngine ? HD.AudioEngine.DEFAULT_SETTINGS : {})
     },
@@ -160,6 +173,8 @@
   let keyboardUI = null;
   let audioEngine = null;
   let metronomeEngine = null;
+  let analyzerEngine = null;
+  let analyzerUI = null;
   let lastAnalysis = null;
   let beatFlashTimer = null;
   let resetConfirmTimer = null;
@@ -176,7 +191,15 @@
     const wakeLockApi = global.navigator && global.navigator.wakeLock;
     if (!wakeLockApi || typeof wakeLockApi.request !== 'function') return;
 
-    const shouldLock = state.metro.isPlaying || state.heldNotes.size > 0;
+    const recSt =
+      analyzerEngine && typeof analyzerEngine.getRecordingStatus === 'function'
+        ? analyzerEngine.getRecordingStatus()
+        : { isRecording: false, isPlaying: false };
+    const shouldLock =
+      state.metro.isPlaying ||
+      state.heldNotes.size > 0 ||
+      Boolean(analyzerEngine && analyzerEngine.micActive) ||
+      Boolean(recSt.isRecording || recSt.isPlaying);
 
     if (shouldLock) {
       if (wakeLockSentinel || wakeLockPending || document.visibilityState !== 'visible') return;
@@ -258,6 +281,16 @@
           subdivision: state.metro.subdivision,
           volume: state.metro.volume
         },
+        analyzer: {
+          viewMode: state.analyzer.viewMode,
+          toleranceCents: state.analyzer.toleranceCents,
+          layoutMode: state.analyzer.layoutMode,
+          instrument: state.analyzer.instrument,
+          bestTones: state.analyzer.bestTones,
+          micGainDb: state.analyzer.micGainDb,
+          noiseGateDb: state.analyzer.noiseGateDb,
+          smoothing: state.analyzer.smoothing
+        },
         settings: state.settings
       };
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -278,7 +311,8 @@
       // 保存データの旧版判定（4未満=属七既定値変更前、5未満=コード記憶初期I-IV-V-I変更前）
       const savedSchema = Number.isInteger(saved.schemaVersion) ? saved.schemaVersion : 0;
       const isLegacyDom7 = savedSchema < 4;
-      const isLegacyMemory = savedSchema < STATE_SCHEMA_VERSION;
+      const isLegacyMemory = savedSchema < 7;
+      const isLegacyNoiseGate = savedSchema < 8;
 
       if (saved.temperament === 'pure' || saved.temperament === 'equal') {
         state.temperament = saved.temperament;
@@ -388,6 +422,46 @@
           HD.AudioEngine.DEFAULT_SETTINGS
         );
       }
+      if (saved.analyzer && typeof saved.analyzer === 'object') {
+        if (['integrated', 'harmonics', 'spectrum', 'waveform'].includes(saved.analyzer.viewMode)) {
+          state.analyzer.viewMode = saved.analyzer.viewMode;
+        }
+        if ([10, 5, 2].includes(Number(saved.analyzer.toleranceCents))) {
+          state.analyzer.toleranceCents = Number(saved.analyzer.toleranceCents);
+        }
+        if (saved.analyzer.layoutMode === 'full' || saved.analyzer.layoutMode === 'split') {
+          state.analyzer.layoutMode = saved.analyzer.layoutMode;
+        }
+        const validInstruments = ['standard', 'flute', 'clarinet', 'trumpet', 'horn', 'sax', 'oboe'];
+        if (validInstruments.includes(saved.analyzer.instrument)) {
+          state.analyzer.instrument = saved.analyzer.instrument;
+        }
+        if (Array.isArray(saved.analyzer.bestTones) && saved.analyzer.bestTones.length === 3) {
+          state.analyzer.bestTones = saved.analyzer.bestTones.map((item) => {
+            if (item && typeof item === 'object' && Array.isArray(item.harmonics)) {
+              return {
+                noteLabel: String(item.noteLabel || '手本'),
+                freq: Number.isFinite(item.freq) ? item.freq : 0,
+                harmonics: item.harmonics.slice(0, 16)
+              };
+            }
+            return null;
+          });
+        }
+        if (typeof saved.analyzer.micGainDb === 'number' && Number.isFinite(saved.analyzer.micGainDb)) {
+          state.analyzer.micGainDb = Math.max(-18, Math.min(18, Math.round(saved.analyzer.micGainDb)));
+        }
+        if (typeof saved.analyzer.noiseGateDb === 'number' && Number.isFinite(saved.analyzer.noiseGateDb)) {
+          const roundedGate = Math.round(saved.analyzer.noiseGateDb);
+          state.analyzer.noiseGateDb =
+            isLegacyNoiseGate && roundedGate === -52
+              ? -36
+              : Math.max(-64, Math.min(-16, roundedGate));
+        }
+        if (typeof saved.analyzer.smoothing === 'number' && Number.isFinite(saved.analyzer.smoothing)) {
+          state.analyzer.smoothing = Math.max(20, Math.min(90, Math.round(saved.analyzer.smoothing)));
+        }
+      }
     } catch (_) {
       // 破損データやアクセス制限時は既定値のまま続行する
     }
@@ -411,10 +485,20 @@
   }
 
   /**
-   * 一時案内メッセージをLCD下段へ短時間表示する
+   * 一時案内メッセージをLCD下段（または分析タブ時は専用トースト）へ短時間表示する
    * @param {string} text
    * @param {number} [durationMs=1800]
    */
+  function syncAnalyzerToast() {
+    if (!dom.analyzerToast) return;
+    if (state.deckMode === 'analyzer' && transientStatusText) {
+      dom.analyzerToast.textContent = transientStatusText;
+      dom.analyzerToast.hidden = false;
+    } else {
+      dom.analyzerToast.hidden = true;
+    }
+  }
+
   function showTransientStatus(text, durationMs = 1800) {
     if (transientStatusTimer !== null) {
       clearTimeout(transientStatusTimer);
@@ -422,10 +506,12 @@
     }
     transientStatusText = text;
     updateDisplayPanel();
+    syncAnalyzerToast();
     transientStatusTimer = setTimeout(() => {
       transientStatusTimer = null;
       transientStatusText = '';
       updateDisplayPanel();
+      syncAnalyzerToast();
     }, durationMs);
   }
 
@@ -601,6 +687,10 @@
 
     dom.btnHold.classList.toggle('is-holding', state.hold);
     dom.btnHold.setAttribute('aria-pressed', String(state.hold));
+    if (dom.btnAnalyzerHold) {
+      dom.btnAnalyzerHold.classList.toggle('is-holding', state.hold);
+      dom.btnAnalyzerHold.setAttribute('aria-pressed', String(state.hold));
+    }
     if (dom.holdIndicator) {
       dom.holdIndicator.textContent = state.hold ? 'ON' : 'OFF';
     }
@@ -639,7 +729,7 @@
   }
 
   /**
-   * 下段パネル（ハーモニー / メモリ / メトロノーム）の表示状態を切り替える
+   * 下段パネル（ハーモニー / メモリ / メトロノーム / 分析）の表示状態を切り替える
    */
   function syncDeckMode() {
     // タブ切替時は未完了の記憶待機・初期化確認を安全にリセットする
@@ -647,10 +737,28 @@
       state.isMemorySaveMode = false;
       clearMemoryResetConfirm();
     }
+    if (state.deckMode !== 'analyzer') {
+      state.analyzer.isBestSaveMode = false;
+    }
 
+    const isAnalyzer = state.deckMode === 'analyzer';
     if (dom.deckHarmony) dom.deckHarmony.hidden = state.deckMode !== 'harmony';
     if (dom.deckMemory) dom.deckMemory.hidden = state.deckMode !== 'memory';
     if (dom.deckMetronome) dom.deckMetronome.hidden = state.deckMode !== 'metronome';
+    if (dom.deckAnalyzer) dom.deckAnalyzer.hidden = !isAnalyzer;
+    if (dom.analyzerStage) dom.analyzerStage.hidden = !isAnalyzer;
+
+    if (dom.instrumentUnit) {
+      dom.instrumentUnit.classList.toggle('is-analyzer-mode', isAnalyzer);
+      dom.instrumentUnit.classList.toggle(
+        'is-analyzer-full',
+        isAnalyzer && state.analyzer.layoutMode === 'full'
+      );
+      dom.instrumentUnit.classList.toggle(
+        'is-analyzer-split',
+        isAnalyzer && state.analyzer.layoutMode === 'split'
+      );
+    }
 
     if (dom.deckModeTabs) {
       dom.deckModeTabs.forEach((tab) => {
@@ -660,8 +768,168 @@
       });
     }
 
+    if (analyzerUI) {
+      if (isAnalyzer) {
+        analyzerUI.start();
+      } else {
+        analyzerUI.stop();
+      }
+    }
+    syncAnalyzerToast();
+
     syncMemoryPanel();
+    syncAnalyzerPanel();
     updateDisplayPanel();
+  }
+
+  /**
+   * 音色アナライザー操作パネルと表示配置を最新状態へ同期する
+   */
+  function syncAnalyzerPanel() {
+    const isMic = Boolean(analyzerEngine && analyzerEngine.source === 'mic' && analyzerEngine.micActive);
+    const isFrozen = Boolean(analyzerEngine && analyzerEngine.frozenSnapshot);
+    const isAnalyzer = state.deckMode === 'analyzer';
+    const recSt =
+      analyzerEngine && typeof analyzerEngine.getRecordingStatus === 'function'
+        ? analyzerEngine.getRecordingStatus()
+        : {
+            isRecording: false,
+            isPlaying: false,
+            hasRecording: false,
+            durationSec: 0,
+            positionSec: 0,
+            playbackRate: state.analyzer.playbackRate
+          };
+
+    if (dom.btnAnalyzerMic) {
+      dom.btnAnalyzerMic.classList.toggle('is-mic-on', isMic);
+      dom.btnAnalyzerMic.classList.toggle('is-selected', isMic);
+      dom.btnAnalyzerMic.setAttribute('aria-pressed', String(isMic));
+      if (dom.analyzerMicText) {
+        dom.analyzerMicText.textContent = isMic ? 'MIC 停止' : 'MIC';
+      }
+    }
+    if (dom.btnAnalyzerSynth) {
+      const synthSelected = !isMic;
+      dom.btnAnalyzerSynth.classList.toggle('is-selected', synthSelected);
+      dom.btnAnalyzerSynth.setAttribute('aria-pressed', String(synthSelected));
+    }
+    if (dom.btnAnalyzerRec) {
+      dom.btnAnalyzerRec.classList.toggle('is-recording', recSt.isRecording);
+      dom.btnAnalyzerRec.classList.toggle('is-selected', recSt.isRecording);
+      dom.btnAnalyzerRec.setAttribute('aria-pressed', String(recSt.isRecording));
+      if (dom.analyzerRecText) {
+        dom.analyzerRecText.textContent = recSt.isRecording ? '停止' : '録音';
+      }
+    }
+    if (dom.analyzerMiniDot) {
+      dom.analyzerMiniDot.classList.toggle('is-mic-active', isMic || recSt.isRecording);
+      dom.analyzerMiniDot.classList.toggle('is-synth-active', !isMic && !recSt.isRecording && isAnalyzer);
+    }
+
+    if (dom.analyzerInstrument) {
+      dom.analyzerInstrument.value = state.analyzer.instrument;
+    }
+
+    if (dom.bestSlotBtns) {
+      dom.bestSlotBtns.forEach((btn) => {
+        const idx = Number(btn.dataset.bestSlot);
+        const slot = state.analyzer.bestTones[idx];
+        const isActive = isFrozen && state.analyzer.activeBestSlot === idx;
+        btn.classList.toggle('has-data', Boolean(slot));
+        btn.classList.toggle('is-selected', isActive);
+        btn.classList.toggle('is-save-target', state.analyzer.isBestSaveMode);
+        btn.title = slot ? `マイ手本 B${idx + 1}: ${slot.noteLabel}` : `マイ手本 B${idx + 1} (空)`;
+      });
+    }
+
+    if (dom.btnBestSave) {
+      dom.btnBestSave.classList.toggle('is-saving', state.analyzer.isBestSaveMode);
+      dom.btnBestSave.setAttribute('aria-pressed', String(state.analyzer.isBestSaveMode));
+    }
+
+    if (dom.btnRecPlay) {
+      dom.btnRecPlay.disabled = !recSt.hasRecording || recSt.isRecording;
+      dom.btnRecPlay.classList.toggle('is-playing', recSt.isPlaying);
+      dom.btnRecPlay.setAttribute('aria-pressed', String(recSt.isPlaying));
+      if (dom.recPlayText) {
+        dom.recPlayText.textContent = recSt.isPlaying ? '■ 停止' : '▶ 再生';
+      }
+    }
+    if (dom.btnRecSlow) {
+      dom.btnRecSlow.disabled = !recSt.hasRecording || recSt.isRecording;
+      const isSlow = (recSt.playbackRate || state.analyzer.playbackRate) === 0.75;
+      dom.btnRecSlow.classList.toggle('is-selected', isSlow);
+      dom.btnRecSlow.setAttribute('aria-pressed', String(isSlow));
+    }
+    if (dom.btnRecClear) {
+      dom.btnRecClear.disabled = !recSt.hasRecording && !recSt.isRecording;
+    }
+    if (dom.recTimeReadout && !recSt.isRecording && !recSt.isPlaying) {
+      const dur = recSt.durationSec || 0;
+      dom.recTimeReadout.textContent = `0.0 / ${dur.toFixed(1)}s`;
+    }
+
+    if (dom.analyzerViewBtns) {
+      dom.analyzerViewBtns.forEach((btn) => {
+        const selected = btn.dataset.analyzerView === state.analyzer.viewMode;
+        btn.classList.toggle('is-selected', selected);
+        btn.setAttribute('aria-pressed', String(selected));
+      });
+    }
+    if (dom.analyzerRightPane) {
+      dom.analyzerRightPane.dataset.viewMode = state.analyzer.viewMode;
+    }
+
+    if (dom.btnAnalyzerFreeze) {
+      dom.btnAnalyzerFreeze.classList.toggle('is-frozen', isFrozen);
+      dom.btnAnalyzerFreeze.classList.toggle('is-selected', isFrozen);
+      dom.btnAnalyzerFreeze.setAttribute('aria-pressed', String(isFrozen));
+      if (dom.analyzerFreezeText) {
+        dom.analyzerFreezeText.textContent = isFrozen ? '手本解除' : '手本固定';
+      }
+    }
+
+    if (dom.toleranceBtns) {
+      dom.toleranceBtns.forEach((btn) => {
+        const selected = Number(btn.dataset.tolerance) === state.analyzer.toleranceCents;
+        btn.classList.toggle('is-selected', selected);
+        btn.setAttribute('aria-pressed', String(selected));
+      });
+    }
+
+    if (dom.analyzerLayoutBtns) {
+      dom.analyzerLayoutBtns.forEach((btn) => {
+        const selected = btn.dataset.analyzerLayout === state.analyzer.layoutMode;
+        btn.classList.toggle('is-selected', selected);
+        btn.setAttribute('aria-pressed', String(selected));
+      });
+    }
+
+    if (dom.instrumentUnit) {
+      dom.instrumentUnit.classList.toggle(
+        'is-analyzer-full',
+        isAnalyzer && state.analyzer.layoutMode === 'full'
+      );
+      dom.instrumentUnit.classList.toggle(
+        'is-analyzer-split',
+        isAnalyzer && state.analyzer.layoutMode === 'split'
+      );
+    }
+
+    if (dom.analyzerSplitKeys) {
+      dom.analyzerSplitKeys.hidden = !(isAnalyzer && state.analyzer.layoutMode === 'split');
+    }
+
+    if (dom.analyzerNotice && dom.analyzerNoticeText) {
+      const hasErr = Boolean(analyzerEngine && analyzerEngine.micErrorDetail);
+      dom.analyzerNotice.hidden = !hasErr;
+      if (hasErr) {
+        dom.analyzerNoticeText.textContent = analyzerEngine.micErrorDetail;
+      }
+    }
+
+    syncWakeLock();
   }
 
   /**
@@ -940,6 +1208,21 @@
       dom.setKeyWidth.value = String(state.keyWidthScale);
       if (dom.setKeyWidthVal) dom.setKeyWidthVal.textContent = `${state.keyWidthScale}%`;
     }
+    if (dom.setMicGain) {
+      dom.setMicGain.value = String(state.analyzer.micGainDb);
+      if (dom.setMicGainVal) {
+        const sign = state.analyzer.micGainDb > 0 ? '+' : '';
+        dom.setMicGainVal.textContent = `${sign}${state.analyzer.micGainDb} dB`;
+      }
+    }
+    if (dom.setNoiseGate) {
+      dom.setNoiseGate.value = String(state.analyzer.noiseGateDb);
+      if (dom.setNoiseGateVal) dom.setNoiseGateVal.textContent = `${state.analyzer.noiseGateDb} dB`;
+    }
+    if (dom.setAnalyzerSmooth) {
+      dom.setAnalyzerSmooth.value = String(state.analyzer.smoothing);
+      if (dom.setAnalyzerSmoothVal) dom.setAnalyzerSmoothVal.textContent = `${state.analyzer.smoothing}%`;
+    }
   }
 
   /**
@@ -1124,9 +1407,42 @@
     dom.btnFullscreen = document.getElementById('btn-fullscreen');
 
     dom.deckModeTabs = document.querySelectorAll('[data-deck-mode]');
+    dom.instrumentUnit = document.querySelector('.instrument-unit');
     dom.deckHarmony = document.getElementById('deck-harmony');
     dom.deckMemory = document.getElementById('deck-memory');
     dom.deckMetronome = document.getElementById('deck-metronome');
+    dom.deckAnalyzer = document.getElementById('deck-analyzer');
+    dom.analyzerStage = document.getElementById('analyzer-stage');
+
+    dom.analyzerMiniDot = document.getElementById('analyzer-mini-dot');
+    dom.btnAnalyzerMic = document.getElementById('btn-analyzer-mic');
+    dom.analyzerMicText = document.getElementById('analyzer-mic-text');
+    dom.btnAnalyzerSynth = document.getElementById('btn-analyzer-synth');
+    dom.analyzerViewBtns = document.querySelectorAll('[data-analyzer-view]');
+    dom.btnAnalyzerFreeze = document.getElementById('btn-analyzer-freeze');
+    dom.analyzerFreezeText = document.getElementById('analyzer-freeze-text');
+    dom.toleranceBtns = document.querySelectorAll('[data-tolerance]');
+    dom.analyzerLayoutBtns = document.querySelectorAll('[data-analyzer-layout]');
+    dom.analyzerNotice = document.getElementById('analyzer-notice');
+    dom.analyzerNoticeText = document.getElementById('analyzer-notice-text');
+    dom.btnAnalyzerNoticeSynth = document.getElementById('btn-analyzer-notice-synth');
+    dom.btnAnalyzerNoticeClose = document.getElementById('btn-analyzer-notice-close');
+    dom.analyzerToast = document.getElementById('analyzer-toast');
+    dom.analyzerRightPane = document.getElementById('analyzer-right-pane');
+
+    dom.btnAnalyzerRec = document.getElementById('btn-analyzer-rec');
+    dom.analyzerRecText = document.getElementById('analyzer-rec-text');
+    dom.analyzerInstrument = document.getElementById('analyzer-instrument');
+    dom.bestSlotBtns = document.querySelectorAll('[data-best-slot]');
+    dom.btnBestSave = document.getElementById('btn-best-save');
+    dom.analyzerSplitKeys = document.getElementById('analyzer-split-keys');
+    dom.btnAnalyzerHold = document.getElementById('btn-analyzer-hold');
+    dom.btnAnalyzerClear = document.getElementById('btn-analyzer-clear');
+    dom.btnRecPlay = document.getElementById('btn-rec-play');
+    dom.recPlayText = document.getElementById('rec-play-text');
+    dom.btnRecSlow = document.getElementById('btn-rec-slow');
+    dom.btnRecClear = document.getElementById('btn-rec-clear');
+    dom.recTimeReadout = document.getElementById('rec-time-readout');
 
     dom.memorySlotBtns = document.querySelectorAll('[data-memory-slot]');
     dom.memoryPresetBtns = document.querySelectorAll('[data-memory-preset]');
@@ -1169,6 +1485,12 @@
     dom.labelModeBtns = document.querySelectorAll('[data-label-mode]');
     dom.setKeyWidth = document.getElementById('set-key-width');
     dom.setKeyWidthVal = document.getElementById('set-key-width-val');
+    dom.setMicGain = document.getElementById('set-mic-gain');
+    dom.setMicGainVal = document.getElementById('set-mic-gain-val');
+    dom.setNoiseGate = document.getElementById('set-noise-gate');
+    dom.setNoiseGateVal = document.getElementById('set-noise-gate-val');
+    dom.setAnalyzerSmooth = document.getElementById('set-analyzer-smooth');
+    dom.setAnalyzerSmoothVal = document.getElementById('set-analyzer-smooth-val');
 
     // 音声エンジンの初期化（running復帰時に待機和音とメトロノームを自動再同期）
     audioEngine = new HD.AudioEngine({
@@ -1193,6 +1515,57 @@
       onBeat: handleMetroBeat,
       onStop: handleMetroStop
     });
+
+    if (HD.AnalyzerEngine) {
+      analyzerEngine = new HD.AnalyzerEngine(audioEngine, {
+        micGainDb: state.analyzer.micGainDb,
+        noiseGateDb: state.analyzer.noiseGateDb,
+        smoothing: state.analyzer.smoothing,
+        instrument: state.analyzer.instrument,
+        onStateChange: () => syncAnalyzerPanel()
+      });
+    }
+
+    if (HD.AnalyzerUI && analyzerEngine) {
+      analyzerUI = new HD.AnalyzerUI(
+        analyzerEngine,
+        {
+          tunerNote: document.getElementById('tuner-note'),
+          tunerConcert: document.getElementById('tuner-concert'),
+          tunerCents: document.getElementById('tuner-cents'),
+          tunerFreq: document.getElementById('tuner-freq'),
+          tunerModeBadge: document.getElementById('tuner-mode-badge'),
+          tunerLockLed: document.getElementById('tuner-lock-led'),
+          freezeBadge: document.getElementById('analyzer-freeze-badge'),
+          diagSummary: document.getElementById('diag-summary'),
+          diagPitchBadge: document.getElementById('diag-pitch-badge'),
+          diagPitchText: document.getElementById('diag-pitch-text'),
+          diagStabilityBadge: document.getElementById('diag-stability-badge'),
+          diagStabilityText: document.getElementById('diag-stability-text'),
+          diagToneBadge: document.getElementById('diag-tone-badge'),
+          diagToneText: document.getElementById('diag-tone-text'),
+          diagVibBadge: document.getElementById('diag-vib-badge'),
+          diagVibText: document.getElementById('diag-vib-text'),
+          recTimeReadout: dom.recTimeReadout,
+          canvasMeter: document.getElementById('canvas-tuner-meter'),
+          canvasHarmonics: document.getElementById('canvas-harmonics'),
+          canvasSpectrum: document.getElementById('canvas-spectrum'),
+          canvasWaveform: document.getElementById('canvas-waveform'),
+          canvasHistory: document.getElementById('canvas-history')
+        },
+        () => ({
+          viewMode: state.analyzer.viewMode,
+          toleranceCents: state.analyzer.toleranceCents,
+          instrument: state.analyzer.instrument,
+          a4Pitch: state.pitch,
+          transpose: state.transpose,
+          temperament: state.temperament,
+          pureRootMode: state.pureRootMode,
+          pureRootPc: state.pureRootPc,
+          pureKeyScale: state.pureKeyScale
+        })
+      );
+    }
 
     const unlockAudio = () => {
       if (audioEngine) {
@@ -1354,10 +1727,217 @@
       tab.addEventListener('click', () => {
         const mode = tab.dataset.deckMode;
         state.deckMode =
-          mode === 'metronome' || mode === 'memory' ? mode : 'harmony';
+          mode === 'metronome' || mode === 'memory' || mode === 'analyzer' ? mode : 'harmony';
         syncDeckMode();
       });
     });
+
+    // 音色アナライザー 操作イベント
+    if (dom.btnAnalyzerMic) {
+      dom.btnAnalyzerMic.addEventListener('click', () => {
+        if (!analyzerEngine) return;
+        if (analyzerEngine.micActive) {
+          analyzerEngine.stopMic();
+        } else {
+          analyzerEngine.startMic();
+        }
+      });
+    }
+
+    if (dom.btnAnalyzerSynth) {
+      dom.btnAnalyzerSynth.addEventListener('click', () => {
+        if (!analyzerEngine) return;
+        analyzerEngine.useSynthSource();
+      });
+    }
+
+    if (dom.btnAnalyzerNoticeSynth) {
+      dom.btnAnalyzerNoticeSynth.addEventListener('click', () => {
+        if (!analyzerEngine) return;
+        analyzerEngine.useSynthSource();
+      });
+    }
+
+    if (dom.btnAnalyzerNoticeClose && dom.analyzerNotice) {
+      dom.btnAnalyzerNoticeClose.addEventListener('click', () => {
+        if (analyzerEngine) {
+          analyzerEngine.micError = null;
+          analyzerEngine.micErrorDetail = '';
+        }
+        dom.analyzerNotice.hidden = true;
+      });
+    }
+
+    if (dom.analyzerViewBtns) {
+      dom.analyzerViewBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextView = btn.dataset.analyzerView;
+          if (!['integrated', 'harmonics', 'spectrum', 'waveform'].includes(nextView)) return;
+          state.analyzer.viewMode = nextView;
+          saveStateToStorage();
+          syncAnalyzerPanel();
+          if (analyzerUI && state.deckMode === 'analyzer') {
+            analyzerUI.renderFrame(performance.now());
+          }
+        });
+      });
+    }
+
+    if (dom.btnAnalyzerFreeze) {
+      dom.btnAnalyzerFreeze.addEventListener('click', () => {
+        if (!analyzerEngine) return;
+        state.analyzer.isBestSaveMode = false;
+        if (analyzerEngine.frozenSnapshot) {
+          state.analyzer.activeBestSlot = null;
+          analyzerEngine.clearFreeze();
+        } else {
+          state.analyzer.activeBestSlot = null;
+          const ok = analyzerEngine.freeze();
+          if (!ok) {
+            showTransientStatus('先に音を鳴らしてから「手本固定」を押してください');
+          }
+        }
+      });
+    }
+
+    if (dom.btnAnalyzerRec) {
+      dom.btnAnalyzerRec.addEventListener('click', () => {
+        if (!analyzerEngine) return;
+        const st = analyzerEngine.getRecordingStatus();
+        if (st.isRecording) {
+          analyzerEngine.stopRecording();
+        } else {
+          if (analyzerEngine.source === 'mic' && !analyzerEngine.micActive) {
+            showTransientStatus('先に「MIC」または「SYNTH」で入力を準備してください');
+            return;
+          }
+          analyzerEngine.startRecording();
+        }
+      });
+    }
+
+    if (dom.analyzerInstrument) {
+      dom.analyzerInstrument.addEventListener('change', (e) => {
+        state.analyzer.instrument = e.target.value || 'standard';
+        if (analyzerEngine) {
+          analyzerEngine.setInstrument(state.analyzer.instrument);
+        }
+        saveStateToStorage();
+        if (analyzerUI && state.deckMode === 'analyzer') {
+          analyzerUI.renderFrame(performance.now());
+        }
+      });
+    }
+
+    if (dom.btnAnalyzerHold) {
+      dom.btnAnalyzerHold.addEventListener('click', toggleHold);
+    }
+
+    if (dom.btnAnalyzerClear) {
+      dom.btnAnalyzerClear.addEventListener('click', clearAllNotes);
+    }
+
+    if (dom.btnBestSave) {
+      dom.btnBestSave.addEventListener('click', () => {
+        state.analyzer.isBestSaveMode = !state.analyzer.isBestSaveMode;
+        syncAnalyzerPanel();
+      });
+    }
+
+    if (dom.bestSlotBtns) {
+      dom.bestSlotBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!analyzerEngine) return;
+          const idx = Number(btn.dataset.bestSlot);
+          if (idx < 0 || idx > 2) return;
+
+          if (state.analyzer.isBestSaveMode) {
+            const exported = analyzerEngine.exportCurrentSnapshot();
+            if (!exported) {
+              showTransientStatus('先に音を鳴らしてから保存先 (B1〜B3) を押してください');
+              return;
+            }
+            state.analyzer.bestTones[idx] = exported;
+            state.analyzer.isBestSaveMode = false;
+            state.analyzer.activeBestSlot = idx;
+            saveStateToStorage();
+            analyzerEngine.loadFrozenSnapshot(exported);
+            showTransientStatus(`B${idx + 1} (${exported.noteLabel}) をマイ手本に保存しました`);
+            return;
+          }
+
+          // 通常押下：同じスロット選択中なら解除、それ以外なら呼出
+          if (analyzerEngine.frozenSnapshot && state.analyzer.activeBestSlot === idx) {
+            state.analyzer.activeBestSlot = null;
+            analyzerEngine.clearFreeze();
+            return;
+          }
+
+          const saved = state.analyzer.bestTones[idx];
+          if (!saved) {
+            showTransientStatus(`B${idx + 1} は空です。「保存」を押して登録してください`);
+            return;
+          }
+          state.analyzer.activeBestSlot = idx;
+          analyzerEngine.loadFrozenSnapshot(saved);
+        });
+      });
+    }
+
+    if (dom.btnRecPlay) {
+      dom.btnRecPlay.addEventListener('click', () => {
+        if (!analyzerEngine) return;
+        const st = analyzerEngine.getRecordingStatus();
+        if (st.isPlaying) {
+          analyzerEngine.stopPlayback();
+        } else {
+          analyzerEngine.startPlayback(state.analyzer.playbackRate);
+        }
+      });
+    }
+
+    if (dom.btnRecSlow) {
+      dom.btnRecSlow.addEventListener('click', () => {
+        state.analyzer.playbackRate = state.analyzer.playbackRate === 0.75 ? 1.0 : 0.75;
+        if (analyzerEngine) {
+          analyzerEngine.setPlaybackRate(state.analyzer.playbackRate);
+        }
+        syncAnalyzerPanel();
+      });
+    }
+
+    if (dom.btnRecClear) {
+      dom.btnRecClear.addEventListener('click', () => {
+        if (!analyzerEngine) return;
+        analyzerEngine.clearRecording();
+      });
+    }
+
+    if (dom.toleranceBtns) {
+      dom.toleranceBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = Number(btn.dataset.tolerance);
+          if (![10, 5, 2].includes(val)) return;
+          state.analyzer.toleranceCents = val;
+          saveStateToStorage();
+          syncAnalyzerPanel();
+        });
+      });
+    }
+
+    if (dom.analyzerLayoutBtns) {
+      dom.analyzerLayoutBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextLayout = btn.dataset.analyzerLayout === 'split' ? 'split' : 'full';
+          state.analyzer.layoutMode = nextLayout;
+          saveStateToStorage();
+          syncAnalyzerPanel();
+          if (analyzerUI && state.deckMode === 'analyzer') {
+            analyzerUI.renderFrame(performance.now());
+          }
+        });
+      });
+    }
 
     dom.memorySlotBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1591,10 +2171,59 @@
       bindRotatedFader(dom.setKeyWidth, handleKeyWidth);
     }
 
+    const handleMicGain = (val) => {
+      if (typeof val !== 'number' || !Number.isFinite(val)) return;
+      state.analyzer.micGainDb = Math.max(-18, Math.min(18, Math.round(val)));
+      if (analyzerEngine) analyzerEngine.updateSettings({ micGainDb: state.analyzer.micGainDb });
+      if (dom.setMicGainVal) {
+        const sign = state.analyzer.micGainDb > 0 ? '+' : '';
+        dom.setMicGainVal.textContent = `${sign}${state.analyzer.micGainDb} dB`;
+      }
+      saveStateToStorage();
+    };
+    if (dom.setMicGain) {
+      dom.setMicGain.addEventListener('input', (e) => handleMicGain(Number(e.target.value)));
+      bindRotatedFader(dom.setMicGain, handleMicGain);
+    }
+
+    const handleNoiseGate = (val) => {
+      if (typeof val !== 'number' || !Number.isFinite(val)) return;
+      state.analyzer.noiseGateDb = Math.max(-64, Math.min(-16, Math.round(val / 2) * 2));
+      if (analyzerEngine) analyzerEngine.updateSettings({ noiseGateDb: state.analyzer.noiseGateDb });
+      if (dom.setNoiseGateVal) dom.setNoiseGateVal.textContent = `${state.analyzer.noiseGateDb} dB`;
+      saveStateToStorage();
+    };
+    if (dom.setNoiseGate) {
+      dom.setNoiseGate.addEventListener('input', (e) => handleNoiseGate(Number(e.target.value)));
+      bindRotatedFader(dom.setNoiseGate, handleNoiseGate);
+    }
+
+    const handleAnalyzerSmooth = (val) => {
+      if (typeof val !== 'number' || !Number.isFinite(val)) return;
+      state.analyzer.smoothing = Math.max(20, Math.min(90, Math.round(val / 5) * 5));
+      if (analyzerEngine) analyzerEngine.updateSettings({ smoothing: state.analyzer.smoothing });
+      if (dom.setAnalyzerSmoothVal) dom.setAnalyzerSmoothVal.textContent = `${state.analyzer.smoothing}%`;
+      saveStateToStorage();
+    };
+    if (dom.setAnalyzerSmooth) {
+      dom.setAnalyzerSmooth.addEventListener('input', (e) => handleAnalyzerSmooth(Number(e.target.value)));
+      bindRotatedFader(dom.setAnalyzerSmooth, handleAnalyzerSmooth);
+    }
+
     dom.btnSettingsReset.addEventListener('click', () => {
       state.dom7Mode = DEFAULT_DOM7_MODE;
       state.keyLabelMode = 'c_only';
       state.keyWidthScale = DEFAULT_KEY_WIDTH_SCALE;
+      state.analyzer.micGainDb = 0;
+      state.analyzer.noiseGateDb = -36;
+      state.analyzer.smoothing = 70;
+      if (analyzerEngine) {
+        analyzerEngine.updateSettings({
+          micGainDb: state.analyzer.micGainDb,
+          noiseGateDb: state.analyzer.noiseGateDb,
+          smoothing: state.analyzer.smoothing
+        });
+      }
       applyKeyWidthScale();
       updateSettings({ ...HD.AudioEngine.DEFAULT_SETTINGS });
       if (keyboardUI) {

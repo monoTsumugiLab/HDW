@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#18181b">
   <link rel="manifest" href="manifest.json">
-  <title>Harmony Director — HD-W2</title>
+  <title>Harmony Director — HD-W3 (β)</title>
   <!-- モダンな欧文・等幅・日本語Webフォント（オフライン直開き時もdisplay=swapでブロックせずローカルフォントへフォールバック） -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,6 +19,8 @@
   <script defer src="js/metronomeEngine.js"></script>
   <script defer src="js/temperament.js"></script>
   <script defer src="js/keyboardUI.js"></script>
+  <script defer src="js/analyzerEngine.js"></script>
+  <script defer src="js/analyzerUI.js"></script>
   <script defer src="js/main.js"></script>
 </head>
 <body>
@@ -28,9 +30,9 @@
       <!-- 1. トップバー（筐体ブランド・デッキ切替・設定） -->
       <header class="chassis-topbar">
         <div class="model-brand">
-          <span class="model-code">HD-W2</span>
+          <span class="model-code">HD-W3</span>
           <h1 class="model-name">HARMONY DIRECTOR</h1>
-          <span class="version-tag" id="version-tag">v2.4</span>
+          <span class="version-tag" id="version-tag">v3.0-β</span>
         </div>
         <div class="topbar-right">
           <div class="deck-mode-tabs" role="tablist" aria-label="機能パネル切替">
@@ -43,6 +45,10 @@
             <button type="button" class="topbar-tab" id="tab-metronome" data-deck-mode="metronome" role="tab" aria-selected="false" aria-controls="deck-metronome">
               <span class="metro-mini-dot" id="metro-mini-dot" aria-hidden="true"></span>
               メトロ
+            </button>
+            <button type="button" class="topbar-tab" id="tab-analyzer" data-deck-mode="analyzer" role="tab" aria-selected="false" aria-controls="deck-analyzer">
+              <span class="analyzer-mini-dot" id="analyzer-mini-dot" aria-hidden="true"></span>
+              分析
             </button>
           </div>
           <span class="keyboard-hint" id="keyboard-hint">KEY: A–L ; :  1–4:M  0:音律  ESC:停止</span>
@@ -323,8 +329,216 @@
             </div>
           </section>
         </section>
+
+        <!-- 下段（音色分析モード）：入力ソース・表示切替・手本固定・許容幅・画面配置 -->
+        <section class="deck-row-secondary analyzer-panel" id="deck-analyzer" role="tabpanel" aria-labelledby="tab-analyzer" aria-label="音色アナライザー操作" hidden>
+          <!-- 入力ソース・録音 -->
+          <section class="panel-module control-analyzer-source">
+            <h2 class="module-label">入力 / 録音</h2>
+            <div class="switch-row-3 compact" role="group" aria-label="分析入力ソースと録音">
+              <button type="button" class="ctrl-btn mic-toggle-btn" id="btn-analyzer-mic" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text" id="analyzer-mic-text">MIC</span>
+              </button>
+              <button type="button" class="ctrl-btn is-selected" id="btn-analyzer-synth" aria-pressed="true">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">SYNTH</span>
+              </button>
+              <button type="button" class="ctrl-btn rec-btn" id="btn-analyzer-rec" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text" id="analyzer-rec-text">録音</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 分析ビュー切替 -->
+          <section class="panel-module control-analyzer-view">
+            <h2 class="module-label">分析表示</h2>
+            <div class="switch-row-4 compact" role="group" aria-label="分析表示モード">
+              <button type="button" class="ctrl-btn is-selected" data-analyzer-view="integrated" aria-pressed="true">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">統合</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-analyzer-view="harmonics" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">倍音</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-analyzer-view="spectrum" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">スペクトル</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-analyzer-view="waveform" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">波形</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 比較・ターゲット許容幅 -->
+          <section class="panel-module control-analyzer-compare">
+            <h2 class="module-label">比較 / 許容幅</h2>
+            <div class="voice-vol-stack">
+              <div class="switch-row-2 compact">
+                <button type="button" class="ctrl-btn freeze-btn" id="btn-analyzer-freeze" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text" id="analyzer-freeze-text">手本固定</span>
+                </button>
+                <div class="switch-row-3 compact tol-group" role="group" aria-label="ターゲット許容幅">
+                  <button type="button" class="ctrl-btn" data-tolerance="10" aria-pressed="false">
+                    <span class="led" aria-hidden="true"></span>
+                    <span class="btn-text">±10</span>
+                  </button>
+                  <button type="button" class="ctrl-btn is-selected" data-tolerance="5" aria-pressed="true">
+                    <span class="led" aria-hidden="true"></span>
+                    <span class="btn-text">±5c</span>
+                  </button>
+                  <button type="button" class="ctrl-btn" data-tolerance="2" aria-pressed="false">
+                    <span class="led" aria-hidden="true"></span>
+                    <span class="btn-text">±2c</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 画面配置（全面分析 / 鍵盤併用） -->
+          <section class="panel-module control-analyzer-layout">
+            <h2 class="module-label">画面配置</h2>
+            <div class="switch-row-2" role="group" aria-label="アナライザーと鍵盤の表示配置">
+              <button type="button" class="ctrl-btn is-selected" data-analyzer-layout="full" aria-pressed="true">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">分析拡大</span>
+              </button>
+              <button type="button" class="ctrl-btn" data-analyzer-layout="split" aria-pressed="false">
+                <span class="led" aria-hidden="true"></span>
+                <span class="btn-text">鍵盤併用</span>
+              </button>
+            </div>
+          </section>
+        </section>
         </main>
       </div>
+
+      <!-- 2.5 音色アナライザーステージ（分析タブ表示時に展開） -->
+      <section class="analyzer-stage" id="analyzer-stage" aria-label="音色アナライザー表示エリア" hidden>
+        <div class="analyzer-notice" id="analyzer-notice" hidden>
+          <span class="analyzer-notice-text" id="analyzer-notice-text"></span>
+          <div class="analyzer-notice-actions">
+            <button type="button" class="mini-btn" id="btn-analyzer-notice-synth">SYNTHで確認</button>
+            <button type="button" class="mini-btn" id="btn-analyzer-notice-close" aria-label="案内を閉じる">✕</button>
+          </div>
+        </div>
+        <div class="analyzer-toast" id="analyzer-toast" role="status" aria-live="polite" hidden></div>
+
+        <!-- スリム1行サブバー：楽器別お手本・マイ手本B1-B3・録音再生 -->
+        <div class="analyzer-subbar" aria-label="楽器目安・マイ手本・録音再生バー">
+          <div class="subbar-group subbar-left">
+            <label class="subbar-label" for="analyzer-instrument">楽器</label>
+            <select id="analyzer-instrument" class="subbar-select" aria-label="楽器別お手本倍音の選択">
+              <option value="standard">標準</option>
+              <option value="flute">フルート</option>
+              <option value="clarinet">クラリネット</option>
+              <option value="trumpet">トランペット</option>
+              <option value="horn">ホルン</option>
+              <option value="sax">サックス</option>
+              <option value="oboe">オーボエ</option>
+            </select>
+            <span class="subbar-sep" aria-hidden="true"></span>
+            <span class="subbar-label">マイ手本</span>
+            <div class="subbar-btn-group" role="group" aria-label="マイ手本スロット B1からB3">
+              <button type="button" class="mini-btn best-slot-btn" data-best-slot="0" title="マイ手本 B1">B1</button>
+              <button type="button" class="mini-btn best-slot-btn" data-best-slot="1" title="マイ手本 B2">B2</button>
+              <button type="button" class="mini-btn best-slot-btn" data-best-slot="2" title="マイ手本 B3">B3</button>
+              <button type="button" class="mini-btn best-save-btn" id="btn-best-save" aria-pressed="false" title="今の音色をマイ手本へ保存">保存</button>
+            </div>
+          </div>
+
+          <div class="subbar-group subbar-split-keys" id="analyzer-split-keys" hidden>
+            <button type="button" class="mini-btn analyzer-hold-btn" id="btn-analyzer-hold" aria-pressed="false" title="鍵盤ホールド切替">HOLD</button>
+            <button type="button" class="mini-btn" id="btn-analyzer-clear" title="鍵盤の全音を停止">クリア</button>
+          </div>
+
+          <div class="subbar-group subbar-right" id="analyzer-rec-bar">
+            <span class="subbar-label">録音再生</span>
+            <button type="button" class="mini-btn play-btn" id="btn-rec-play" disabled aria-pressed="false">
+              <span id="rec-play-text">▶ 再生</span>
+            </button>
+            <button type="button" class="mini-btn slow-btn" id="btn-rec-slow" disabled aria-pressed="false">0.75x</button>
+            <button type="button" class="mini-btn" id="btn-rec-clear" disabled>消去</button>
+            <span class="rec-time-readout" id="rec-time-readout">0.0 / 0.0s</span>
+          </div>
+        </div>
+
+        <div class="analyzer-grid">
+          <!-- 左ペイン：硬派LEDターゲットメーター＋音色4指標 -->
+          <aside class="analyzer-left-pane" aria-label="LEDターゲットメーターおよび音色指標">
+            <div class="tuner-card">
+              <div class="tuner-head-row">
+                <span class="tuner-mode-badge" id="tuner-mode-badge">SYNTH 待機中</span>
+                <span class="tuner-lock-led" id="tuner-lock-led">LOCK</span>
+              </div>
+              <div class="tuner-pitch-row">
+                <div class="tuner-note-block">
+                  <span class="tuner-note is-empty" id="tuner-note">—</span>
+                  <span class="tuner-concert" id="tuner-concert" hidden></span>
+                </div>
+                <div class="tuner-num-block">
+                  <span class="tuner-cents" id="tuner-cents">—.— c</span>
+                  <span class="tuner-freq" id="tuner-freq">---.- Hz</span>
+                </div>
+              </div>
+              <div class="tuner-meter-wrap">
+                <canvas id="canvas-tuner-meter" aria-label="25セグメントLED音程メーター"></canvas>
+              </div>
+              <div class="freeze-badge" id="analyzer-freeze-badge" hidden></div>
+            </div>
+
+            <div class="diagnosis-card" aria-label="演奏状態3項目診断">
+              <div class="diag-summary is-idle" id="diag-summary">音を鳴らすと自動で判定します</div>
+              <div class="diag-list">
+                <div class="diag-row">
+                  <span class="diag-label">音程</span>
+                  <span class="diag-badge is-idle" id="diag-pitch-badge">—</span>
+                  <span class="diag-text" id="diag-pitch-text">待機中</span>
+                </div>
+                <div class="diag-row">
+                  <span class="diag-label">安定</span>
+                  <span class="diag-badge is-idle" id="diag-stability-badge">—</span>
+                  <span class="diag-text" id="diag-stability-text">待機中</span>
+                </div>
+                <div class="diag-row">
+                  <span class="diag-label">響き</span>
+                  <span class="diag-badge is-idle" id="diag-tone-badge">—</span>
+                  <span class="diag-text" id="diag-tone-text">待機中</span>
+                </div>
+                <div class="diag-row">
+                  <span class="diag-label">ビブ</span>
+                  <span class="diag-badge is-idle" id="diag-vib-badge">—</span>
+                  <span class="diag-text" id="diag-vib-text">なし</span>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <!-- 右ペイン：4モード切替キャンバス群 -->
+          <div class="analyzer-right-pane" id="analyzer-right-pane" data-view-mode="integrated">
+            <div class="analyzer-canvas-card panel-harmonics">
+              <canvas id="canvas-harmonics" aria-label="倍音エネルギー棒グラフ"></canvas>
+            </div>
+            <div class="analyzer-canvas-card panel-spectrum">
+              <canvas id="canvas-spectrum" aria-label="FFT周波数スペクトラム"></canvas>
+            </div>
+            <div class="analyzer-bottom-split" id="analyzer-bottom-split">
+              <div class="analyzer-canvas-card panel-waveform">
+                <canvas id="canvas-waveform" aria-label="同期オシロスコープ波形"></canvas>
+              </div>
+              <div class="analyzer-canvas-card panel-history">
+                <canvas id="canvas-history" aria-label="ピッチおよび音量推移グラフ"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <!-- 3. キーベッド（深紅のフェルトライン＋鍵盤） -->
       <section class="keybed-frame" aria-label="鍵盤エリア">
@@ -459,6 +673,42 @@
             <div class="setting-slider-wrap">
               <input type="range" id="set-key-width" min="40" max="180" step="5" value="100" aria-label="鍵盤の横幅">
               <span class="fader-readout wide" id="set-key-width-val">100%</span>
+            </div>
+          </div>
+
+          <!-- マイク入力ゲイン -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">マイク入力ゲイン</div>
+              <div class="setting-desc">分析用マイク信号の増幅量（-18〜+18 dB）</div>
+            </div>
+            <div class="setting-slider-wrap">
+              <input type="range" id="set-mic-gain" min="-18" max="18" step="1" value="0" aria-label="マイク入力ゲイン">
+              <span class="fader-readout wide" id="set-mic-gain-val">0 dB</span>
+            </div>
+          </div>
+
+          <!-- ノイズゲート -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">分析ノイズゲート（検出閾値）</div>
+              <div class="setting-desc">雑音を拾ってちらつく場合は右（高め）へ調整します（-64〜-16 dB）</div>
+            </div>
+            <div class="setting-slider-wrap">
+              <input type="range" id="set-noise-gate" min="-64" max="-16" step="2" value="-36" aria-label="分析ノイズゲート">
+              <span class="fader-readout wide" id="set-noise-gate-val">-36 dB</span>
+            </div>
+          </div>
+
+          <!-- 分析グラフ平滑化 -->
+          <div class="setting-item">
+            <div class="setting-info">
+              <div class="setting-name">分析グラフ平滑化</div>
+              <div class="setting-desc">倍音・スペクトラム表示の時間的な滑らかさ（20〜90%）</div>
+            </div>
+            <div class="setting-slider-wrap">
+              <input type="range" id="set-analyzer-smooth" min="20" max="90" step="5" value="70" aria-label="分析グラフ平滑化">
+              <span class="fader-readout wide" id="set-analyzer-smooth-val">70%</span>
             </div>
           </div>
         </div>

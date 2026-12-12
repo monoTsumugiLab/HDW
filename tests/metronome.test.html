@@ -110,6 +110,13 @@
           maxSpacingErr <= 1.5,
           `maxSpacingErr=${maxSpacingErr.toFixed(2)} samples`
         );
+
+        const maxPeakQuarter = Math.max(...buffers.quarter.getChannelData(0).map((v) => Math.abs(v)));
+        assert(
+          '超高音圧クリックがクリップせず目標RMS音圧 (>= 0.28) を満たす',
+          maxPeakQuarter <= 0.998 && rmsList[0] >= 0.28,
+          `maxPeak=${maxPeakQuarter.toFixed(4)} rms=${rmsList[0].toFixed(4)}`
+        );
       } catch (err) {
         fail += 1;
         lines.push(`FAIL 例外 ${err && err.message}`);

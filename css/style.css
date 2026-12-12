@@ -213,6 +213,24 @@ body {
   box-shadow: 0 0 5px rgba(245, 158, 11, 0.85);
 }
 
+.analyzer-mini-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3f3f46;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.analyzer-mini-dot.is-mic-active {
+  background: #ef4444;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.9);
+}
+
+.analyzer-mini-dot.is-synth-active {
+  background: #38bdf8;
+  box-shadow: 0 0 5px rgba(56, 189, 248, 0.75);
+}
+
 .topbar-btn {
   appearance: none;
   -webkit-appearance: none;
@@ -1345,6 +1363,647 @@ body {
 }
 
 /* ==========================================================================
+   音色アナライザー（操作パネル・LEDターゲット・4ビューキャンバス）
+   ========================================================================== */
+.deck-row-secondary.analyzer-panel {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.4fr) minmax(0, 1.38fr) minmax(0, 0.88fr);
+}
+
+.rec-btn.is-recording {
+  background: linear-gradient(180deg, #331e21 0%, #3b1f23 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 1px 0 #101012;
+}
+
+.rec-btn.is-recording .led {
+  background: var(--led-red);
+  border-color: rgba(239, 68, 68, 0.85);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.95);
+  animation: recLedPulse 0.9s ease-in-out infinite;
+}
+
+@keyframes recLedPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.mic-toggle-btn.is-mic-on {
+  background: linear-gradient(180deg, #2d2224 0%, #312326 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 #101012;
+}
+
+.mic-toggle-btn.is-mic-on .led {
+  background: var(--led-red);
+  border-color: rgba(239, 68, 68, 0.75);
+  box-shadow: 0 0 7px rgba(239, 68, 68, 0.9);
+}
+
+.ctrl-btn#btn-analyzer-synth.is-selected .led {
+  background: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.7);
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.8);
+}
+
+.freeze-btn.is-frozen {
+  background: linear-gradient(180deg, #1f2a33 0%, #1d2c38 100%);
+  color: #e0f2fe;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 #101012;
+}
+
+.freeze-btn.is-frozen .led {
+  background: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.8);
+  box-shadow: 0 0 7px rgba(56, 189, 248, 0.9);
+}
+
+.control-analyzer-compare .switch-row-2.compact {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.35fr);
+  gap: 5px;
+}
+
+.tol-group .ctrl-btn.is-selected .led {
+  background: var(--led-green);
+  border-color: rgba(34, 197, 94, 0.7);
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.8);
+}
+
+.instrument-unit.is-analyzer-mode .deck-row-primary {
+  display: none;
+}
+
+.instrument-unit.is-analyzer-mode.is-analyzer-full .keybed-frame {
+  display: none;
+}
+
+.instrument-unit.is-analyzer-mode .analyzer-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px 8px;
+  gap: 6px;
+  background: #141417;
+  border-top: 1px solid var(--hairline);
+}
+
+.instrument-unit.is-analyzer-mode.is-analyzer-split .analyzer-stage {
+  flex: 1.4 1 0;
+  min-height: 0;
+}
+
+.instrument-unit.is-analyzer-mode.is-analyzer-split .keybed-frame {
+  flex: 0.95 1 0;
+  min-height: 92px;
+}
+
+.analyzer-stage[hidden] {
+  display: none !important;
+}
+
+.analyzer-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #282018;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 4px;
+  font-size: 0.72rem;
+  color: #fde68a;
+  flex-shrink: 0;
+}
+
+.analyzer-notice[hidden] {
+  display: none !important;
+}
+
+.analyzer-notice-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analyzer-notice-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.analyzer-toast {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: none;
+  max-width: calc(100% - 24px);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(24, 21, 16, 0.94);
+  border: 1px solid rgba(245, 158, 11, 0.72);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  color: #fde68a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.analyzer-toast[hidden] {
+  display: none !important;
+}
+
+.subbar-split-keys[hidden] {
+  display: none !important;
+}
+
+.analyzer-hold-btn.is-holding {
+  background: #3a2018;
+  border-color: #f97316;
+  color: #fdba74;
+  box-shadow: 0 0 6px rgba(249, 115, 22, 0.45);
+}
+
+/* スリム1行サブバー（楽器目安・マイ手本B1-B3・録音再生） */
+.analyzer-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 8px;
+  background: #1a1a1f;
+  border: 1px solid #2b2b32;
+  border-radius: 4px;
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.analyzer-subbar::-webkit-scrollbar {
+  display: none;
+}
+
+.subbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.subbar-label {
+  font-size: 0.63rem;
+  font-weight: 700;
+  color: var(--text-label);
+  white-space: nowrap;
+}
+
+.subbar-select {
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid #141417;
+  border-radius: 4px;
+  background: var(--panel-recess);
+  color: var(--text-main);
+  font-family: var(--ui-font);
+  font-size: 0.66rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.subbar-sep {
+  width: 1px;
+  height: 15px;
+  background: var(--hairline);
+  margin: 0 2px;
+}
+
+.subbar-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.analyzer-subbar .mini-btn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 0.63rem;
+}
+
+.best-slot-btn.has-data {
+  color: #bae6fd;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.best-slot-btn.is-selected {
+  background: #172b3a;
+  border-color: #38bdf8;
+  color: #38bdf8;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.35);
+}
+
+.best-slot-btn.is-save-target {
+  border-color: rgba(245, 158, 11, 0.75);
+  color: #fde68a;
+}
+
+.best-save-btn.is-saving {
+  background: #3b2814;
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+.play-btn.is-playing {
+  background: #1c3324;
+  border-color: #22c55e;
+  color: #4ade80;
+}
+
+.slow-btn.is-selected {
+  background: #2f2818;
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+.rec-time-readout {
+  font-family: var(--mono-font);
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #a1a1aa;
+  min-width: 72px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.analyzer-subbar .mini-btn:disabled {
+  opacity: 0.35;
+}
+
+.analyzer-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(195px, 31%) minmax(0, 1fr);
+  gap: 6px;
+}
+
+.analyzer-left-pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tuner-card {
+  background: var(--panel-recess);
+  border: 1px solid #2b2b31;
+  border-radius: 5px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.tuner-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tuner-mode-badge {
+  font-family: var(--mono-font);
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #a1a1aa;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tuner-lock-led {
+  font-family: var(--mono-font);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #181a1c;
+  border: 1px solid #2c2f34;
+  color: #52525b;
+  transition: all 0.12s ease;
+}
+
+.tuner-lock-led.is-locking {
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+}
+
+.tuner-lock-led.is-locked {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: #22c55e;
+  color: #4ade80;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
+}
+
+.tuner-pitch-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tuner-note-block {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tuner-note {
+  font-family: var(--mono-font);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--lcd-text);
+  letter-spacing: 0.02em;
+}
+
+.tuner-note.is-empty {
+  color: var(--text-dim);
+}
+
+.tuner-note.is-in-tune {
+  color: var(--lcd-green);
+}
+
+.tuner-concert {
+  font-family: var(--mono-font);
+  font-size: 0.66rem;
+  color: var(--lcd-amber);
+  white-space: nowrap;
+}
+
+.tuner-num-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.tuner-cents {
+  font-family: var(--mono-font);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-label);
+}
+
+.tuner-cents.is-in-tune {
+  color: var(--lcd-green);
+}
+
+.tuner-cents.is-near {
+  color: var(--lcd-amber);
+}
+
+.tuner-cents.is-off {
+  color: #f87171;
+}
+
+.tuner-freq {
+  font-family: var(--mono-font);
+  font-size: 0.65rem;
+  color: var(--lcd-sub);
+}
+
+.tuner-meter-wrap {
+  width: 100%;
+  height: 44px;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid #202322;
+}
+
+.tuner-meter-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.freeze-badge {
+  font-family: var(--mono-font);
+  font-size: 0.63rem;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 3px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diagnosis-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--panel-surface);
+  border: 1px solid #2e2e34;
+  border-radius: 5px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.diag-summary {
+  padding: 5px 8px;
+  border-radius: 4px;
+  border-left: 3px solid #52525b;
+  background: var(--panel-recess);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #a1a1aa;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diag-summary.is-good {
+  border-left-color: #22c55e;
+  background: rgba(34, 197, 94, 0.1);
+  color: #86efac;
+}
+
+.diag-summary.is-warn {
+  border-left-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.11);
+  color: #fde68a;
+}
+
+.diag-summary.is-bad {
+  border-left-color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+}
+
+.diag-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 4px;
+  min-height: 0;
+}
+
+.diag-row {
+  display: grid;
+  grid-template-columns: 2.5rem 1.45rem minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  background: #1a1a1e;
+  border: 1px solid #26262c;
+  border-radius: 4px;
+}
+
+.diag-label {
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: var(--text-label);
+  white-space: nowrap;
+}
+
+.diag-badge {
+  font-family: var(--mono-font);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.3;
+  border-radius: 3px;
+  background: #131316;
+  color: #71717a;
+}
+
+.diag-badge.is-good {
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+}
+
+.diag-badge.is-warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+.diag-badge.is-bad {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+.diag-text {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #e4e4e7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.analyzer-right-pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.analyzer-canvas-card {
+  background: var(--lcd-bg);
+  border: 1px solid #2a2b30;
+  border-radius: 5px;
+  overflow: hidden;
+  min-height: 0;
+  position: relative;
+}
+
+.analyzer-canvas-card canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 4ビュー切替表示（統合ビューは倍音＋ピッチ安定推移のすっきり2段構成） */
+.analyzer-right-pane[data-view-mode="integrated"] .panel-harmonics {
+  flex: 1.05 1 0;
+}
+
+.analyzer-right-pane[data-view-mode="integrated"] .panel-spectrum,
+.analyzer-right-pane[data-view-mode="integrated"] .panel-waveform {
+  display: none;
+}
+
+.analyzer-right-pane[data-view-mode="integrated"] .analyzer-bottom-split {
+  flex: 0.95 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.analyzer-right-pane[data-view-mode="integrated"] .panel-history {
+  flex: 1 1 auto;
+}
+
+.analyzer-right-pane[data-view-mode="harmonics"] .panel-harmonics {
+  flex: 1 1 auto;
+}
+
+.analyzer-right-pane[data-view-mode="harmonics"] .panel-spectrum,
+.analyzer-right-pane[data-view-mode="harmonics"] .analyzer-bottom-split {
+  display: none;
+}
+
+.analyzer-right-pane[data-view-mode="spectrum"] .panel-spectrum {
+  flex: 1 1 auto;
+}
+
+.analyzer-right-pane[data-view-mode="spectrum"] .panel-harmonics,
+.analyzer-right-pane[data-view-mode="spectrum"] .analyzer-bottom-split {
+  display: none;
+}
+
+.analyzer-right-pane[data-view-mode="waveform"] .panel-harmonics,
+.analyzer-right-pane[data-view-mode="waveform"] .panel-spectrum {
+  display: none;
+}
+
+.analyzer-right-pane[data-view-mode="waveform"] .analyzer-bottom-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.analyzer-right-pane[data-view-mode="waveform"] .panel-waveform {
+  flex: 0.38 1 0;
+}
+
+.analyzer-right-pane[data-view-mode="waveform"] .panel-history {
+  flex: 0.62 1 0;
+}
+
+/* ==========================================================================
    レスポンシブ調整（PC比例最大化 ＋ PC狭幅フォールバック ＋ スマホ強制横画面）
    ========================================================================== */
 
@@ -1399,7 +2058,8 @@ body {
     padding: 0 0.56rem;
   }
 
-  .metro-mini-dot {
+  .metro-mini-dot,
+  .analyzer-mini-dot {
     width: 0.375rem;
     height: 0.375rem;
   }
@@ -1523,6 +2183,15 @@ body {
     flex: 1 1 auto;
     min-height: 0;
     padding: 0 0.625rem 0.625rem;
+  }
+
+  .instrument-unit.is-analyzer-mode .analyzer-stage {
+    padding: 0.375rem 0.625rem 0.55rem;
+    gap: 0.375rem;
+  }
+
+  .tuner-meter-wrap {
+    height: 2.65rem;
   }
 
   .keybed-felt {
@@ -1731,6 +2400,10 @@ body {
     grid-template-columns: minmax(0, 3fr) minmax(0, 1.35fr);
   }
 
+  .deck-row-secondary.analyzer-panel {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 0.85fr);
+  }
+
   .control-transpose,
   .control-voice,
   .control-metro-subdiv {
@@ -1900,5 +2573,136 @@ body {
   .setting-choices,
   .setting-slider-wrap {
     min-width: 145px;
+  }
+
+  /* スマホ横画面でのアナライザーステージ縦方向最適化 */
+  .instrument-unit.is-analyzer-mode .analyzer-stage {
+    padding: 4px 6px 5px;
+    gap: 4px;
+  }
+
+  .analyzer-grid {
+    grid-template-columns: minmax(150px, 32%) minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .analyzer-left-pane,
+  .analyzer-right-pane,
+  .analyzer-right-pane[data-view-mode="integrated"] .analyzer-bottom-split,
+  .analyzer-right-pane[data-view-mode="waveform"] .analyzer-bottom-split {
+    gap: 4px;
+  }
+
+  .tuner-card {
+    padding: 4px 6px;
+    gap: 2px;
+  }
+
+  .tuner-note {
+    font-size: 1.08rem;
+  }
+
+  .tuner-cents {
+    font-size: 0.72rem;
+  }
+
+  .tuner-freq,
+  .tuner-mode-badge {
+    font-size: 0.58rem;
+  }
+
+  .tuner-meter-wrap {
+    height: 30px;
+  }
+
+  .diagnosis-card {
+    padding: 3px 5px;
+    gap: 2px;
+  }
+
+  .diag-summary {
+    padding: 2px 5px;
+    font-size: 0.58rem;
+  }
+
+  .diag-list {
+    gap: 2px;
+  }
+
+  .diag-row {
+    grid-template-columns: 1.9rem 1.15rem minmax(0, 1fr);
+    gap: 3px;
+    padding: 1.5px 4px;
+  }
+
+  .diag-label,
+  .diag-badge,
+  .diag-text {
+    font-size: 0.55rem;
+  }
+
+  .analyzer-subbar {
+    min-height: 22px;
+    padding: 1px 5px;
+    gap: 5px;
+  }
+
+  .subbar-label,
+  .subbar-select,
+  .analyzer-subbar .mini-btn,
+  .rec-time-readout {
+    font-size: 0.57rem;
+  }
+
+  .subbar-select,
+  .analyzer-subbar .mini-btn {
+    height: 18px;
+    padding: 0 5px;
+  }
+
+  .analyzer-left-pane {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .instrument-unit.is-analyzer-mode.is-analyzer-split .analyzer-stage {
+    flex: 1.4 1 0;
+    min-height: 82px;
+  }
+
+  .instrument-unit.is-analyzer-mode.is-analyzer-split .keybed-frame {
+    flex: 0.85 1 0;
+    min-height: 60px;
+    padding: 0 6px 3px;
+  }
+
+  .instrument-unit.is-analyzer-mode.is-analyzer-split .keyboard {
+    min-height: 56px;
+  }
+
+  .instrument-unit.is-analyzer-mode.is-analyzer-split .diagnosis-card {
+    padding: 2px 5px;
+    flex: 0 0 auto;
+  }
+
+  .instrument-unit.is-analyzer-mode.is-analyzer-split .diag-list {
+    display: none;
+  }
+}
+
+/* PC・低高さウィンドウ（高さ540px以下）でも横画面スペースをフル活用 */
+@media (max-height: 540px) and (pointer: fine) {
+  .app-shell {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    max-width: none;
+    padding: 4px;
+    overflow: hidden;
+  }
+
+  .instrument-unit {
+    width: 100%;
+    height: 100%;
   }
 }

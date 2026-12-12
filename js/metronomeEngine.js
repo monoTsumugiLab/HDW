@@ -17,21 +17,20 @@
   const SCHEDULE_AHEAD_FOREGROUND = 0.22;
   const SCHEDULE_AHEAD_BACKGROUND = 0.55;
 
-  // 電子メトロノーム（YAMAHA HD / KORG系）のクリアで歯切れ良い固定ピッチクリック定義
-  // ピッチドロップや非整数倍音を排し、短い減衰で耳障りのない自然な打音を生成する
+  // 電子メトロノーム（YAMAHA HD / KORG系）のクリアで合奏中でも最大限抜ける超高音圧クリック定義
   const CLICK_SPECS = {
-    accent: { freq: 1560, gain: 0.96, duration: 0.026, tau: 0.0058 },
-    quarter: { freq: 1040, gain: 0.86, duration: 0.023, tau: 0.0052 },
-    sub: { freq: 820, gain: 0.56, duration: 0.017, tau: 0.0038 },
-    offbeatHead: { freq: 620, gain: 0.36, duration: 0.015, tau: 0.0034 },
-    offbeatClick: { freq: 1240, gain: 0.90, duration: 0.023, tau: 0.0052 }
+    accent: { freq: 2093, gain: 0.995, duration: 0.068, hold: 0.011, tau: 0.021 },
+    quarter: { freq: 1319, gain: 0.99, duration: 0.064, hold: 0.010, tau: 0.019 },
+    sub: { freq: 988, gain: 0.82, duration: 0.042, hold: 0.0055, tau: 0.012 },
+    offbeatHead: { freq: 740, gain: 0.58, duration: 0.036, hold: 0.004, tau: 0.010 },
+    offbeatClick: { freq: 1568, gain: 0.99, duration: 0.064, hold: 0.010, tau: 0.019 }
   };
 
   /**
    * 単一クリック音のモノラルPCM AudioBuffer をサンプル精度で事前合成する
-   * （固定周波数＋純粋な整数倍音＋鋭い立ち上がりで、全拍が100%均一かつ自然な電子メトロノーム音を生成）
+   * （固定周波数＋整数倍音＋短いボディ持続＋ソフト飽和で、クリップせず十分な音圧を生成）
    * @param {BaseAudioContext} ctx
-   * @param {{ freq: number, gain: number, duration: number, tau: number }} spec
+   * @param {{ freq: number, gain: number, duration: number, hold: number, tau: number }} spec
    * @returns {AudioBuffer}
    */
   function buildClickBuffer(ctx, spec) {
@@ -42,7 +41,9 @@
 
     // 0.5ms の鋭いコサイン立ち上がり（サンプル0は厳密に0.0でプチノイズを防ぎつつ、打音のキレを確保）
     const attackSec = 0.0005;
+    const holdEnd = attackSec + (spec.hold || 0.004);
     const twoPiF = 2 * Math.PI * spec.freq;
+    let rawPeak = 0;
 
     for (let i = 0; i < length; i += 1) {
       const t = i / sampleRate;
@@ -51,24 +52,40 @@
       let env;
       if (t < attackSec) {
         env = 0.5 * (1 - Math.cos((Math.PI * t) / attackSec));
+      } else if (t < holdEnd) {
+        env = 1.0;
       } else {
-        const expDecay = Math.exp(-(t - attackSec) / spec.tau);
-        // 終端15%を滑らかにゼロへ収束させてクリックノイズを防止
+        const expDecay = Math.exp(-(t - holdEnd) / spec.tau);
+        // 終端20%を滑らかにゼロへ収束させてクリックノイズを防止
         const tailWindow =
-          progress > 0.85
-            ? 0.5 * (1 + Math.cos((Math.PI * (progress - 0.85)) / 0.15))
+          progress > 0.80
+            ? 0.5 * (1 + Math.cos((Math.PI * (progress - 0.80)) / 0.20))
             : 1;
         env = expDecay * tailWindow;
       }
 
-      // 澄んだ基音に、立ち上がり2msのみ極少量の2倍音を重ねて輪郭を明瞭にする
-      const harmonicEnv = Math.exp(-t / 0.002);
-      const wave =
-        Math.sin(twoPiF * t) * 0.88 +
-        Math.sin(twoPiF * 2 * t) * 0.14 * harmonicEnv;
+      // 固定ピッチの整った1〜3次倍音＋強めのソフト飽和（tanh）で実効音圧(RMS)を最大化
+      const harmonicEnv = Math.exp(-t / 0.014);
+      const rawWave =
+        Math.sin(twoPiF * t) * 0.72 +
+        Math.sin(twoPiF * 2 * t) * 0.34 +
+        Math.sin(twoPiF * 3 * t) * 0.18 * harmonicEnv;
+      const saturated = Math.tanh(rawWave * 4.8);
 
-      data[i] = wave * env * spec.gain;
+      const sample = saturated * env;
+      data[i] = sample;
+      const absS = Math.abs(sample);
+      if (absS > rawPeak) {
+        rawPeak = absS;
+      }
     }
+
+    // フルスケール近傍（spec.gain）へ正規化して音割れゼロ・最大音圧化
+    const normScale = rawPeak > 1e-6 ? spec.gain / rawPeak : 1;
+    for (let i = 0; i < length; i += 1) {
+      data[i] *= normScale;
+    }
+    data[0] = 0;
 
     return buffer;
   }
@@ -232,8 +249,9 @@
      * @returns {number}
      */
     _volumeToGain(volumePercent) {
-      const normalized = volumePercent / 100;
-      return Math.pow(normalized, 1.35) * 1.0;
+      if (!Number.isFinite(volumePercent) || volumePercent <= 0) return 0;
+      const normalized = Math.max(0, Math.min(1, volumePercent / 100));
+      return Math.pow(normalized, 0.7) * 1.0;
     }
 
     /**

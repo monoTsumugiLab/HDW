@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>analyzerEngine.js DSP精度＆音色分析テスト</title>
+  <script src="../js/temperament.js"></script>
+  <script src="../js/audioEngine.js"></script>
+  <script src="../js/keyboardUI.js"></script>
+  <script src="../js/analyzerEngine.js"></script>
+</head>
+<body>
+  <pre id="result">RUNNING</pre>
+  <script>
+    (async function () {
+      'use strict';
+
+      const lines = [];
+      let pass = 0;
+      let fail = 0;
+
+      function assert(name, cond, detail) {
+        if (cond) {
+          pass += 1;
+          lines.push(`PASS ${name}`);
+        } else {
+          fail += 1;
+          lines.push(`FAIL ${name} (${detail})`);
+        }
+      }
+
+      /**
+       * 指定した倍音構成の合成波形 Float32Array を生成する
+       */
+      function synthWaveform(f0, harmonicAmps, sr, len) {
+        const out = new Float32Array(len);
+        for (let i = 0; i < len; i += 1) {
+          const t = i / sr;
+          let sum = 0;
+          for (let k = 1; k < harmonicAmps.length; k += 1) {
+            const amp = harmonicAmps[k];
+            if (amp > 0) {
+              sum += amp * Math.sin(2 * Math.PI * (f0 * k) * t);
+            }
+          }
+          out[i] = sum * 0.4;
+        }
+        return out;
+      }
+
+      /**
+       * Hann窓付きDFTで任意倍音近傍の疑似dBスペクトル配列を生成（extractHarmonics単体検証用）
+       */
+      function computeMockFftDb(samples, sr, fftSize) {
+        const bins = fftSize / 2;
+        const db = new Float32Array(bins);
+        db.fill(-100);
+        const n = Math.min(samples.length, fftSize);
+        // 計算量節約のため離散フーリエではなく全ビンFFT（Cooley-Tukey Radix-2）を実行
+        const re = new Float32Array(fftSize);
+        const im = new Float32Array(fftSize);
+        let winSum = 0;
+        for (let i = 0; i < n; i += 1) {
+          const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1)));
+          re[i] = samples[i] * w;
+          winSum += w;
+        }
+        // ビット反転
+        let j = 0;
+        for (let i = 0; i < fftSize; i += 1) {
+          if (i < j) {
+            const tr = re[i]; re[i] = re[j]; re[j] = tr;
+            const ti = im[i]; im[i] = im[j]; im[j] = ti;
+          }
+          let m = fftSize >> 1;
+          while (m >= 1 && j >= m) {
+            j -= m;
+            m >>= 1;
+          }
+          j += m;
+        }
+        // バタフライ演算
+        for (let size = 2; size <= fftSize; size <<= 1) {
+          const half = size >> 1;
+          const step = (-2 * Math.PI) / size;
+          for (let i = 0; i < fftSize; i += size) {
+            for (let k = 0; k < half; k += 1) {
+              const angle = k * step;
+              const wr = Math.cos(angle);
+              const wi = Math.sin(angle);
+              const tr = wr * re[i + k + half] - wi * im[i + k + half];
+              const ti = wr * im[i + k + half] + wi * re[i + k + half];
+              re[i + k + half] = re[i + k] - tr;
+              im[i + k + half] = im[i + k] - ti;
+              re[i + k] += tr;
+              im[i + k] += ti;
+            }
+          }
+        }
+        const normFactor = winSum > 0 ? 2 / winSum : 1;
+        for (let b = 0; b < bins; b += 1) {
+          const mag = Math.hypot(re[b], im[b]) * normFactor;
+          db[b] = 20 * Math.log10(Math.max(mag, 1e-6));
+        }
+        return db;
+      }
+
+      try {
+        const AE = HD.AnalyzerEngine;
+        const sr = 48000;
+        const bufLen = 4096;
+
+        // 1. YINピッチ検出精度テスト（C2〜C7 全音域で ±0.5 cent以内）
+        const pitchCases = [
+          { label: 'C2 (65.41Hz)', freq: 65.40639 },
+          { label: 'Bb2 (116.54Hz)', freq: 116.54094 },
+          { label: 'A4 (442.00Hz)', freq: 442.0 },
+          { label: 'C6 (1046.50Hz)', freq: 1046.5023 },
+          { label: 'C7 (2093.00Hz)', freq: 2093.0045 }
+        ];
+        pitchCases.forEach((tc) => {
+          const wave = synthWaveform(tc.freq, [0, 1.0, 0.45, 0.25, 0.12], sr, bufLen);
+          const det = AE.detectPitchYin(wave, sr, { noiseGateDb: -52 });
+          const centErr = det.freq ? Math.abs(1200 * Math.log2(det.freq / tc.freq)) : 999;
+          assert(
+            `YIN検出精度 ${tc.label}`,
+            det.freq !== null && centErr < 0.5,
+            `det=${det.freq ? det.freq.toFixed(3) : null}Hz err=${centErr.toFixed(3)}c`
+          );
+        });
+
+        // 2. デチューン検出 (A4 + 14.0c)
+        const detuneTarget = 442.0 * Math.pow(2, 14 / 1200);
+        const detuneWave = synthWaveform(detuneTarget, [0, 1.0, 0.5, 0.2], sr, bufLen);
+        const detDetune = AE.detectPitchYin(detuneWave, sr);
+        const detCents = detDetune.freq ? 1200 * Math.log2(detDetune.freq / 442.0) : 0;
+        assert(
+          'YINデチューン精度 A4 +14.0c',
+          Math.abs(detCents - 14.0) < 0.5,
+          `cents=${detCents.toFixed(3)}`
+        );
+
+        // 3. 無音・ノイズゲート未満入力で freq === null
+        const quietWave = new Float32Array(bufLen);
+        for (let i = 0; i < bufLen; i += 1) {
+          quietWave[i] = 0.0005 * Math.sin(2 * Math.PI * 440 * (i / sr)); // 約 -69 dBFS
+        }
+        const detQuiet = AE.detectPitchYin(quietWave, sr, { noiseGateDb: -52 });
+        assert(
+          'ノイズゲート未満入力は未検出(null)',
+          detQuiet.freq === null && detQuiet.rmsDb < -52,
+          `freq=${detQuiet.freq} rmsDb=${detQuiet.rmsDb.toFixed(1)}`
+        );
+
+        // 4. 倍音抽出＆音色指標比較（クラリネット風奇数倍音 vs ブラス風豊倍音 vs フルート風）
+        const fftSize = 8192;
+        const clarWave = synthWaveform(261.63, [0, 1.0, 0.05, 0.65, 0.04, 0.38, 0.03, 0.2], sr, fftSize);
+        const brassWave = synthWaveform(261.63, [0, 1.0, 0.78, 0.62, 0.48, 0.35, 0.24, 0.16, 0.1], sr, fftSize);
+        const fluteWave = synthWaveform(261.63, [0, 1.0, 0.18, 0.05, 0.01], sr, fftSize);
+
+        const clarHarms = AE.extractHarmonics(computeMockFftDb(clarWave, sr, fftSize), sr, fftSize, 261.63, 12);
+        const brassHarms = AE.extractHarmonics(computeMockFftDb(brassWave, sr, fftSize), sr, fftSize, 261.63, 12);
+        const fluteHarms = AE.extractHarmonics(computeMockFftDb(fluteWave, sr, fftSize), sr, fftSize, 261.63, 12);
+
+        const clarMetrics = AE.computeTimbreMetrics(clarHarms, 0.96, [], 1000);
+        const brassMetrics = AE.computeTimbreMetrics(brassHarms, 0.96, [], 1000);
+        const fluteMetrics = AE.computeTimbreMetrics(fluteHarms, 0.96, [], 1000);
+
+        assert(
+          'クラリネット風奇数倍音優位 (oddPct > 70%)',
+          clarMetrics.oddPct > 70,
+          `oddPct=${clarMetrics.oddPct}%`
+        );
+        assert(
+          'ブラス風は豊かな倍音 (>50) かつフルートより明るい',
+          brassMetrics.richness > 50 && brassMetrics.brightness > fluteMetrics.brightness,
+          `brassRich=${brassMetrics.richness} brassBright=${brassMetrics.brightness} fluteBright=${fluteMetrics.brightness}`
+        );
+
+        // 5. 音律連携＆移調ターゲット音程評価（in Bb (-2), A4=442, KEY:Bb Major で実音 D4 は -13.69c 基準・記譜 E4）
+        const d4PureFreq = 442.0 * Math.pow(2, (62 - 69) / 12) * Math.pow(2, -13.686 / 1200);
+        const evalRes = AE.evaluateTargetPitch(d4PureFreq, {
+          a4Pitch: 442,
+          transpose: -2,
+          temperament: 'pure',
+          pureRootMode: 'key',
+          pureRootPc: 10, // Bb
+          pureKeyScale: 'major'
+        });
+        assert(
+          'ターゲット音程評価 (in Bb + KEY:Bb Major D4 -> 記譜E4, 偏差±0.1c)',
+          evalRes &&
+            evalRes.writtenNote === 'E4' &&
+            evalRes.concertNote === 'D4' &&
+            Math.abs(evalRes.pureOffsetCents - (-13.686)) < 0.05 &&
+            Math.abs(evalRes.cents) < 0.1,
+          `written=${evalRes && evalRes.writtenNote} concert=${evalRes && evalRes.concertNote} offset=${evalRes && evalRes.pureOffsetCents} cents=${evalRes && evalRes.cents}`
+        );
+
+        // 6. getPureKeyCentOffset 長調・短調チェック
+        const maj3 = HD.Temperament.getPureKeyCentOffset(4, 0, 'major'); // C Major の E (-13.69)
+        const min3 = HD.Temperament.getPureKeyCentOffset(0, 9, 'minor'); // A minor の C (+15.64)
+        assert(
+          'Temperament.getPureKeyCentOffset 長調/短調',
+          Math.abs(maj3 - (-13.686)) < 0.05 && Math.abs(min3 - 15.641) < 0.05,
+          `maj3=${maj3} min3=${min3}`
+        );
+
+        // 7. ゼロクロス波形切り出し＆フリーズ機能テスト
+        const trigWave = AE.extractTriggeredWaveform(brassWave, sr, 261.63, 2.5);
+        assert(
+          'ゼロクロス同期波形切り出し長 (2.5周期 ≈ 459サンプル)',
+          trigWave.length > 440 && trigWave.length < 480,
+          `len=${trigWave.length}`
+        );
+
+        const fakeEngine = new AE(new HD.AudioEngine());
+        fakeEngine.lastFrame = {
+          target: evalRes,
+          harmonics: brassHarms,
+          spectrumDb: new Float32Array(4096),
+          sampleRate: sr,
+          fftSize,
+          metrics: brassMetrics
+        };
+        const frozenOk = fakeEngine.freeze();
+        const frozenLabel = fakeEngine.frozenSnapshot && fakeEngine.frozenSnapshot.noteLabel;
+        fakeEngine.clearFreeze();
+        assert(
+          'フリーズスナップショット保存＆解除',
+          frozenOk && frozenLabel === 'E4' && fakeEngine.frozenSnapshot === null,
+          `frozenOk=${frozenOk} label=${frozenLabel}`
+        );
+
+        // 8. ホワイトノイズ (-28 dB相当) の雑音誤検出ゼロ確認
+        const noiseWave = new Float32Array(bufLen);
+        let seed = 1234567;
+        for (let i = 0; i < bufLen; i += 1) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const u = (seed / 4294967296) * 2 - 1;
+          noiseWave[i] = u * 0.07; // RMS ≈ 0.04 (-28 dBFS)
+        }
+        const detNoise = AE.detectPitchYin(noiseWave, sr, { noiseGateDb: -36 });
+        assert(
+          '大音量ホワイトノイズ (-28 dB) を楽音として誤検出しない',
+          detNoise.freq === null && detNoise.rmsDb > -36,
+          `freq=${detNoise.freq} clarity=${detNoise.clarity.toFixed(3)} rms=${detNoise.rmsDb.toFixed(1)}`
+        );
+
+        // 9. 既定ノイズゲート (-36 dB) 未満の -42 dB 微弱音は遮断される
+        const weakWave = new Float32Array(bufLen);
+        for (let i = 0; i < bufLen; i += 1) {
+          weakWave[i] = 0.011 * Math.sin(2 * Math.PI * 442 * (i / sr)); // 約 -42 dBFS
+        }
+        const detWeak = AE.detectPitchYin(weakWave, sr);
+        assert(
+          '既定ノイズゲート (-36 dB) 未満の微弱音 (-42 dB) 遮断',
+          detWeak.freq === null && detWeak.rmsDb < -36,
+          `freq=${detWeak.freq} rms=${detWeak.rmsDb.toFixed(1)}`
+        );
+
+        // 10. 3項目○△×診断＆一言アドバイス (evaluateToneDiagnosis)
+        const diagIdle = AE.evaluateToneDiagnosis(null, { hasTone: false }, 5);
+        const diagGood = AE.evaluateToneDiagnosis(
+          { cents: 1.2 },
+          { hasTone: true, stabilityPct: 92, clarityPct: 95, richness: 55, brightness: 48 },
+          5
+        );
+        const diagLow = AE.evaluateToneDiagnosis(
+          { cents: -22.0 },
+          { hasTone: true, stabilityPct: 88, clarityPct: 94, richness: 50, brightness: 45 },
+          5
+        );
+        const diagDark = AE.evaluateToneDiagnosis(
+          { cents: 0.5 },
+          { hasTone: true, stabilityPct: 85, clarityPct: 92, richness: 12, brightness: 10 },
+          5
+        );
+        const diagHigh = AE.evaluateToneDiagnosis(
+          { cents: 18.0 },
+          { hasTone: true, stabilityPct: 85, clarityPct: 92, richness: 50, brightness: 45 },
+          5
+        );
+        const diagUnstable = AE.evaluateToneDiagnosis(
+          { cents: 0.5 },
+          { hasTone: true, stabilityPct: 40, clarityPct: 92, richness: 50, brightness: 45 },
+          5
+        );
+        const diagAiry = AE.evaluateToneDiagnosis(
+          { cents: 0.5 },
+          { hasTone: true, stabilityPct: 85, clarityPct: 60, richness: 50, brightness: 45 },
+          5
+        );
+        const diagBright = AE.evaluateToneDiagnosis(
+          { cents: 0.5 },
+          { hasTone: true, stabilityPct: 85, clarityPct: 92, richness: 50, brightness: 85 },
+          5
+        );
+        const noParens = [diagLow, diagDark, diagHigh, diagUnstable, diagAiry, diagBright].every(
+          (d) => !/[（）()]/.test(d.summary)
+        );
+        assert(
+          '3項目○△×診断判定 (待機/良/低め/こもり・括弧アドバイスなし)',
+          diagIdle.state === 'idle' &&
+            diagGood.state === 'good' &&
+            diagGood.items.pitch.mark === '◎' &&
+            diagLow.items.pitch.level === 'bad' &&
+            diagLow.items.pitch.mark === '▼' &&
+            diagDark.items.tone.level === 'warn' &&
+            diagDark.items.tone.text.includes('こもり') &&
+            noParens,
+          JSON.stringify({ diagIdle: diagIdle.state, diagGood: diagGood.state, diagLow: diagLow.summary, diagDark: diagDark.summary, noParens })
+        );
+
+        // 11. シュミットトリガー＋アタック3フレームデバウンス＋160msリリース保持
+        const dbEngine = new AE(new HD.AudioEngine());
+        dbEngine.source = 'mic';
+        dbEngine.micActive = true;
+        dbEngine.updateSettings({ noiseGateDb: -36 });
+        const fullWave = new Float32Array(fftSize);
+        const validSrc = synthWaveform(442.0, [0, 1.0, 0.5, 0.25], sr, fftSize);
+        fullWave.set(validSrc);
+        const validSpec = computeMockFftDb(validSrc, sr, fftSize);
+        const silentSpec = new Float32Array(fftSize / 2);
+        silentSpec.fill(-100);
+        const silentFull = new Float32Array(fftSize);
+
+        // 1フレームだけ鳴らしてもデバウンス中はactiveにならない
+        const f1 = dbEngine._processBuffers(fullWave, validSpec, sr, 1000, { a4Pitch: 442, toleranceCents: 5 });
+        const fNoise = dbEngine._processBuffers(noiseWave, silentSpec, sr, 1020, { a4Pitch: 442, toleranceCents: 5 });
+        // 3フレーム連続でゲート開
+        dbEngine._processBuffers(fullWave, validSpec, sr, 1040, { a4Pitch: 442, toleranceCents: 5 });
+        dbEngine._processBuffers(fullWave, validSpec, sr, 1060, { a4Pitch: 442, toleranceCents: 5 });
+        const f3 = dbEngine._processBuffers(fullWave, validSpec, sr, 1080, { a4Pitch: 442, toleranceCents: 5 });
+        // 80ms無音ではリリース保持中、さらに100ms(計180ms)無音で待機に戻る
+        const fHold = dbEngine._processBuffers(silentFull, silentSpec, sr, 1160, { a4Pitch: 442, toleranceCents: 5 });
+        const fRel = dbEngine._processBuffers(silentFull, silentSpec, sr, 1270, { a4Pitch: 442, toleranceCents: 5 });
+
+        const latestValidHist = [...f3.history].reverse().find((h) => h.valid);
+        assert(
+          'アタック3フレーム確定＆単発無視＆160msリリース保持＋履歴音名記録',
+          !f1.active &&
+            !fNoise.active &&
+            f3.active &&
+            fHold.active &&
+            !fRel.active &&
+            Boolean(latestValidHist && latestValidHist.writtenNote === 'A4'),
+          `f1=${f1.active} fNoise=${fNoise.active} f3=${f3.active} fHold=${fHold.active} fRel=${fRel.active} note=${latestValidHist && latestValidHist.writtenNote}`
+        );
+
+        // 12. 音量の揺れ（±dB）による安定度・診断判定
+        const nowDb = 5000;
+        const steadyHist = [];
+        const shakyVolHist = [];
+        for (let i = 0; i < 10; i += 1) {
+          steadyHist.push({
+            t: nowDb - (10 - i) * 50,
+            cents: (i % 2 === 0 ? 0.3 : -0.3),
+            rmsDb: -20 + (i % 2 === 0 ? 0.25 : -0.25),
+            valid: true,
+            concertMidi: 69
+          });
+          shakyVolHist.push({
+            t: nowDb - (10 - i) * 50,
+            cents: (i % 2 === 0 ? 0.3 : -0.3),
+            rmsDb: i % 2 === 0 ? -28 : -16, // 音程は一定だが音量が12dB振れる
+            valid: true,
+            concertMidi: 69
+          });
+        }
+        const steadyMetrics = AE.computeTimbreMetrics(brassHarms, 0.96, steadyHist, nowDb);
+        const shakyMetrics = AE.computeTimbreMetrics(brassHarms, 0.96, shakyVolHist, nowDb);
+        const diagSteady = AE.evaluateToneDiagnosis({ cents: 0.3 }, steadyMetrics, 5);
+        const diagShakyVol = AE.evaluateToneDiagnosis({ cents: 0.3 }, shakyMetrics, 5);
+        assert(
+          '音量の揺れが安定度と診断(bad/音量不安定・括弧なし)へ反映される',
+          steadyMetrics.stabilityPct >= 85 &&
+            diagSteady.items.stability.level === 'good' &&
+            shakyMetrics.volumeStabilityPct < 50 &&
+            diagShakyVol.items.stability.level === 'bad' &&
+            diagShakyVol.summary.includes('音量') &&
+            !/[（）()]/.test(diagShakyVol.summary),
+          JSON.stringify({
+            steadyStab: steadyMetrics.stabilityPct,
+            shakyVolStab: shakyMetrics.volumeStabilityPct,
+            shakyStab: shakyMetrics.stabilityPct,
+            diag: diagShakyVol
+          })
+        );
+
+        // 13. ビブラート自動計測（5.5Hz ±18c 検出 / 直線非検出 / ランダム揺れ非検出）
+        const vibNow = 8000;
+        const vibHist = [];
+        const flatHist = [];
+        const randHist = [];
+        let rSeed = 987654;
+        for (let i = 0; i < 48; i += 1) {
+          const t = vibNow - (47 - i) * 30; // 約1.41秒
+          const sec = (t - (vibNow - 47 * 30)) / 1000;
+          vibHist.push({
+            t,
+            cents: 18 * Math.sin(2 * Math.PI * 5.5 * sec),
+            rmsDb: -20,
+            valid: true,
+            concertMidi: 69
+          });
+          flatHist.push({
+            t,
+            cents: 0.4 * Math.sin(2 * Math.PI * 2.0 * sec),
+            rmsDb: -20,
+            valid: true,
+            concertMidi: 69
+          });
+          rSeed = (rSeed * 1664525 + 1013904223) >>> 0;
+          randHist.push({
+            t,
+            cents: ((rSeed / 4294967296) * 2 - 1) * 20,
+            rmsDb: -20,
+            valid: true,
+            concertMidi: 69
+          });
+        }
+        const vibDet = AE.detectVibrato(vibHist, vibNow);
+        const flatDet = AE.detectVibrato(flatHist, vibNow);
+        const randDet = AE.detectVibrato(randHist, vibNow);
+        const vibMetrics = AE.computeTimbreMetrics(brassHarms, 0.96, vibHist, vibNow);
+        const vibDiag = AE.evaluateToneDiagnosis({ cents: 0.5 }, vibMetrics, 5);
+        assert(
+          'ビブラート検出 (5.5Hz ±18c 検出 / 直線・ランダム非検出 / 安定誤減点なし)',
+          vibDet.active &&
+            Math.abs(vibDet.rateHz - 5.5) <= 0.4 &&
+            Math.abs(vibDet.depthCents - 18) <= 3 &&
+            !flatDet.active &&
+            !randDet.active &&
+            vibDiag.items.stability.level === 'good' &&
+            vibDiag.items.vibrato.mark === '∿',
+          JSON.stringify({ vibDet, flatActive: flatDet.active, randActive: randDet.active, vibDiag: vibDiag.items })
+        );
+
+        // 14. 楽器別お手本プロファイル＆診断適正判定
+        const fluteDiag = AE.evaluateToneDiagnosis({ cents: 0.5 }, fluteMetrics, 5, { instrument: 'flute' });
+        const clarDiag = AE.evaluateToneDiagnosis({ cents: 0.5 }, clarMetrics, 5, { instrument: 'clarinet' });
+        const trpDiag = AE.evaluateToneDiagnosis({ cents: 0.5 }, brassMetrics, 5, { instrument: 'trumpet' });
+        const trpGuide = AE.getProfileGuideLevels('trumpet', 10);
+        const fltGuide = AE.getProfileGuideLevels('flute', 10);
+        assert(
+          '楽器別お手本診断 (フルート/クラ/トランペット適合 & ガイド曲線生成)',
+          fluteDiag.items.tone.level === 'good' &&
+            clarDiag.items.tone.level === 'good' &&
+            trpDiag.items.tone.level === 'good' &&
+            trpGuide.length === 10 &&
+            fltGuide.length === 10 &&
+            trpGuide[3] > fltGuide[3],
+          JSON.stringify({ flute: fluteDiag.items.tone, clar: clarDiag.items.tone, trp: trpDiag.items.tone, trp4: trpGuide[3], flt4: fltGuide[3] })
+        );
+
+        // 15. 最大20秒PCM録音バッファ蓄積・上限クリップ・確定・消去
+        const recEngine = new AE(new HD.AudioEngine());
+        recEngine.recording.isRecording = true;
+        const recSr = 1000; // 1秒=1000サンプルで20秒上限を軽量検証
+        const tenSec = new Float32Array(10000).fill(0.25);
+        const hit1 = recEngine._appendRecordingSamples(tenSec, recSr);
+        const twelveSec = new Float32Array(12000).fill(0.25);
+        const hit2 = recEngine._appendRecordingSamples(twelveSec, recSr);
+        const recBuf = recEngine._finalizeRecording(recSr);
+        const stRec = recEngine.getRecordingStatus();
+        recEngine.clearRecording();
+        const stCleared = recEngine.getRecordingStatus();
+        assert(
+          'PCM録音 20秒上限クリップ＆AudioBuffer生成＆消去',
+          !hit1 &&
+            hit2 &&
+            recBuf &&
+            recBuf.length === 20000 &&
+            Math.abs(stRec.durationSec - 20.0) < 0.01 &&
+            !stCleared.hasRecording &&
+            stCleared.durationSec === 0,
+          JSON.stringify({ hit1, hit2, len: recBuf && recBuf.length, dur: stRec.durationSec, cleared: stCleared })
+        );
+
+        // 16. マイベストトーン軽量JSON書き出し＆復元
+        const bestEngine = new AE(new HD.AudioEngine());
+        bestEngine.lastFrame = {
+          target: evalRes,
+          harmonics: brassHarms
+        };
+        const exportedJson = JSON.parse(JSON.stringify(bestEngine.exportCurrentSnapshot()));
+        const loadOk = bestEngine.loadFrozenSnapshot(exportedJson);
+        assert(
+          'マイ手本 JSON書き出し＆復元 (spectrumDb nullでも安全)',
+          loadOk &&
+            bestEngine.frozenSnapshot &&
+            bestEngine.frozenSnapshot.noteLabel === 'E4' &&
+            bestEngine.frozenSnapshot.harmonics.length === 12 &&
+            bestEngine.frozenSnapshot.spectrumDb === null,
+          JSON.stringify({ loadOk, snap: bestEngine.frozenSnapshot })
+        );
+
+        // 17. 録音 -> resetTracking() -> startPlayback() -> stopPlayback() 結合検証 (2-1 再発防止)
+        const mkParam = (v = 0) => ({
+          value: v,
+          setTargetAtTime(next) {
+            this.value = next;
+          },
+          setValueAtTime(next) {
+            this.value = next;
+          }
+        });
+        const mockDest = { isDest: true };
+        const mockTapNode = { connect() {}, disconnect() {} };
+        const mockCtx = {
+          state: 'running',
+          sampleRate: 48000,
+          currentTime: 1.0,
+          destination: mockDest,
+          createAnalyser: () => ({ fftSize: 8192, minDecibels: -100, maxDecibels: -10, smoothingTimeConstant: 0.7 }),
+          createBiquadFilter: () => ({ type: 'highpass', frequency: mkParam(45), Q: mkParam(0.707), connect() {} }),
+          createGain: () => {
+            const g = { gain: mkParam(1), connectedTo: [], connect(t) { g.connectedTo.push(t); } };
+            return g;
+          },
+          createBuffer: (ch, len, sr) => {
+            const data = new Float32Array(len);
+            return { numberOfChannels: ch, length: len, sampleRate: sr, duration: len / sr, getChannelData: () => data };
+          },
+          createBufferSource: () => {
+            const s = {
+              buffer: null,
+              loop: false,
+              playbackRate: mkParam(1),
+              connectedTo: [],
+              started: false,
+              stopped: false,
+              connect(t) {
+                s.connectedTo.push(t);
+              },
+              start() {
+                s.started = true;
+              },
+              stop() {
+                s.stopped = true;
+              },
+              disconnect() {}
+            };
+            return s;
+          }
+        };
+        const mockAudioEng = {
+          ctx: mockCtx,
+          analysisTap: mockTapNode,
+          getAnalysisTap: () => ({ ctx: mockCtx, sourceNode: mockTapNode })
+        };
+        const pbEng = new AE(mockAudioEng, { instrument: 'clarinet' });
+        pbEng._ensureAnalyser();
+        pbEng.recording.isRecording = true;
+        pbEng._appendRecordingSamples(new Float32Array(24000).fill(0.2), 48000);
+        pbEng.stopRecording();
+        const stAfterStopRec = pbEng.getRecordingStatus();
+        pbEng.resetTracking();
+        const stAfterReset = pbEng.getRecordingStatus();
+        const pbStarted = pbEng.startPlayback(0.75);
+        const stDuringPlay = pbEng.getRecordingStatus();
+        const playSrcRef = pbEng.recording.playSource;
+        pbEng.stopPlayback();
+        const stAfterStopPlay = pbEng.getRecordingStatus();
+        assert(
+          '録音バッファ保持＆ループ再生結合 (resetTracking後もbuffer・playGainNode維持)',
+          stAfterStopRec.hasRecording &&
+            stAfterReset.hasRecording &&
+            pbStarted &&
+            stDuringPlay.isPlaying &&
+            stDuringPlay.hasRecording &&
+            Math.abs(stDuringPlay.durationSec - 0.5) < 0.01 &&
+            stDuringPlay.playbackRate === 0.75 &&
+            playSrcRef &&
+            playSrcRef.started &&
+            playSrcRef.connectedTo.includes(pbEng.analyser) &&
+            playSrcRef.connectedTo.includes(pbEng.playGainNode) &&
+            pbEng.playGainNode.connectedTo.includes(mockDest) &&
+            !stAfterStopPlay.isPlaying &&
+            stAfterStopPlay.hasRecording,
+          JSON.stringify({ stAfterStopRec, stAfterReset, pbStarted, stDuringPlay, stAfterStopPlay })
+        );
+
+        // 18. 楽器別ハイパスフィルタ連動 (3-2)
+        const stdHz = pbEng.micHighpass.frequency.value;
+        const appliedFluteHz = pbEng.setInstrument('flute');
+        const postFluteHz = pbEng.micHighpass.frequency.value;
+        const appliedStdHz = pbEng.setInstrument('standard');
+        assert(
+          '楽器別マイクHPF連動 (初期clarinet→flute高域化→standard復帰)',
+          stdHz === AE.INSTRUMENT_PROFILES.clarinet.highpassHz &&
+            appliedFluteHz === AE.INSTRUMENT_PROFILES.flute.highpassHz &&
+            postFluteHz > stdHz &&
+            appliedStdHz === AE.INSTRUMENT_PROFILES.standard.highpassHz,
+          JSON.stringify({ stdHz, appliedFluteHz, postFluteHz, appliedStdHz })
+        );
+
+        // 19. 早期ビブラート判定（450ms立ち上がり / 途中付与 / ドリフト共存 / 誤判定防止）
+        const earlyHist = [];
+        for (let t = 0; t <= 450; t += 16) {
+          earlyHist.push({
+            t,
+            cents: 16 * Math.sin(2 * Math.PI * 5.5 * (t / 1000)),
+            rmsDb: -20,
+            valid: true,
+            concertMidi: 69
+          });
+        }
+        const earlyDet = AE.detectVibrato(earlyHist, 450);
+
+        const midHist = [];
+        for (let t = 0; t <= 1150; t += 16) {
+          const v = t <= 700 ? 0 : 16 * Math.sin(2 * Math.PI * 5.5 * ((t - 700) / 1000));
+          midHist.push({ t, cents: v, rmsDb: -20, valid: true, concertMidi: 69 });
+        }
+        const midDet = AE.detectVibrato(midHist, 1150);
+
+        const driftVibHist = [];
+        for (let t = 0; t <= 450; t += 16) {
+          driftVibHist.push({
+            t,
+            cents: (t / 450) * 20 + 15 * Math.sin(2 * Math.PI * 5.5 * (t / 1000)),
+            rmsDb: -20,
+            valid: true,
+            concertMidi: 69
+          });
+        }
+        const driftVibDet = AE.detectVibrato(driftVibHist, 450);
+
+        const rampOnlyHist = [];
+        const scoopOnlyHist = [];
+        for (let t = 0; t <= 450; t += 16) {
+          rampOnlyHist.push({ t, cents: (t / 450) * 30, rmsDb: -20, valid: true, concertMidi: 69 });
+          scoopOnlyHist.push({
+            t,
+            cents: -18 * Math.sin(Math.PI * (t / 450)),
+            rmsDb: -20,
+            valid: true,
+            concertMidi: 69
+          });
+        }
+        const rampOnlyDet = AE.detectVibrato(rampOnlyHist, 450);
+        const scoopOnlyDet = AE.detectVibrato(scoopOnlyHist, 450);
+
+        assert(
+          '早期ビブラート判定 (450ms検出 / 途中付与 / ドリフト除去 / しゃくり・線形除外)',
+          earlyDet.active &&
+            Math.abs(earlyDet.rateHz - 5.5) <= 0.6 &&
+            midDet.active &&
+            driftVibDet.active &&
+            !rampOnlyDet.active &&
+            !scoopOnlyDet.active,
+          JSON.stringify({ earlyDet, midDet, driftVibDet, rampOnlyDet, scoopOnlyDet })
+        );
+
+        // 20. マイクHPF減衰の倍音逆補正検証
+        const binHz20 = 48000 / 8192;
+        const f0Comp = 30 * binHz20; // 約175.8Hz (150Hz HPF近傍で減衰が出る帯域)
+        const hpf20 = 150;
+        const spec20 = new Float32Array(4096).fill(-100);
+        for (let k = 1; k <= 8; k += 1) {
+          spec20[30 * k] = -30 - AE.hpfCompensationDb(k * f0Comp, hpf20);
+        }
+        const harmsComp = AE.extractHarmonics(spec20, 48000, 8192, f0Comp, 8, { hpfHz: hpf20 });
+        const harmsRaw = AE.extractHarmonics(spec20, 48000, 8192, f0Comp, 8);
+        const allFlat = harmsComp.slice(1).every((h) => Math.abs(h.relToFundDb) < 0.3);
+        const capOk = AE.hpfCompensationDb(20, 150) === 12;
+        const highFreqOk = AE.hpfCompensationDb(2000, 150) < 0.01;
+        assert(
+          'HPF倍音逆補正 (2〜8倍音フラット復元 / 未補正バイアス確認 / 12dB上限)',
+          allFlat && harmsRaw[1].relToFundDb > 0.5 && capOk && highFreqOk,
+          JSON.stringify({
+            compRel: harmsComp.map((h) => Number(h.relToFundDb.toFixed(2))),
+            raw2: harmsRaw[1].relToFundDb,
+            cap: AE.hpfCompensationDb(20, 150),
+            hf: AE.hpfCompensationDb(2000, 150)
+          })
+        );
+
+        // 21. YINピッチステップ追従遅延検証 (最新サンプル末尾合わせ)
+        const sr21 = 48000;
+        const sig21 = new Float32Array(sr21); // 1.0秒分
+        let phase21 = 0;
+        for (let i = 0; i < sr21; i += 1) {
+          const f = i < 0.6 * sr21 ? 440 : 466.16;
+          phase21 += (2 * Math.PI * f) / sr21;
+          sig21[i] = 0.3 * Math.sin(phase21);
+        }
+        const eng21 = new AE(new HD.AudioEngine());
+        const emptySpec21 = new Float32Array(4096).fill(-100);
+        let firstBbMs = null;
+        for (let t = 16; t <= 1000; t += 16) {
+          const endIdx = Math.round(t * 48);
+          const timeWin = new Float32Array(8192);
+          const copyLen = Math.min(8192, endIdx);
+          timeWin.set(sig21.subarray(endIdx - copyLen, endIdx), 8192 - copyLen);
+          const frame = eng21._processBuffers(timeWin, emptySpec21, sr21, t, {
+            temperament: 'equal',
+            a4Pitch: 440,
+            toleranceCents: 5
+          });
+          if (t > 600 && firstBbMs === null && frame.target && frame.target.concertMidi === 70) {
+            firstBbMs = t;
+          }
+        }
+        assert(
+          'YINステップ追従レイテンシ (440Hz→466.16Hz 48ms以内切替)',
+          firstBbMs !== null && firstBbMs - 600 <= 48,
+          JSON.stringify({ firstBbMs, latencyMs: firstBbMs === null ? null : firstBbMs - 600 })
+        );
+
+        // 22. YIN経由ビブラートEnd-to-End結合テスト (無音0.1s→5.5Hz ±18c FM音)
+        const sr22 = 48000;
+        const totalSamples22 = Math.round(1.3 * sr22);
+        const sig22 = new Float32Array(totalSamples22);
+        let phase22 = 0;
+        const silenceEnd = Math.round(0.1 * sr22);
+        for (let i = silenceEnd; i < totalSamples22; i += 1) {
+          const sec = (i - silenceEnd) / sr22;
+          const devCents = 18 * Math.sin(2 * Math.PI * 5.5 * sec);
+          const instFreq = 440 * Math.pow(2, devCents / 1200);
+          phase22 += (2 * Math.PI * instFreq) / sr22;
+          sig22[i] = 0.3 * Math.sin(phase22);
+        }
+        const eng22 = new AE(new HD.AudioEngine());
+        const specDb22 = new Float32Array(4096).fill(-100);
+        specDb22[Math.round(440 / (sr22 / 8192))] = -20; // 基音440Hz付近のFFTスペクトルを模擬
+        let firstVibMs = null;
+        let finalVib = null;
+        for (let t = 16; t <= 1296; t += 16) {
+          const endIdx = Math.round(t * 48);
+          const timeWin = new Float32Array(8192);
+          const copyLen = Math.min(8192, endIdx);
+          timeWin.set(sig22.subarray(endIdx - copyLen, endIdx), 8192 - copyLen);
+          const frame = eng22._processBuffers(timeWin, specDb22, sr22, t, {
+            temperament: 'equal',
+            a4Pitch: 440,
+            toleranceCents: 5
+          });
+          if (t > 100 && firstVibMs === null && frame.metrics.vibrato && frame.metrics.vibrato.active) {
+            firstVibMs = t;
+          }
+          finalVib = frame.metrics.vibrato;
+        }
+        assert(
+          '実波形YIN→履歴→ビブラートEnd-to-End (650ms以内検出 / 5.5Hz±0.6 / ±18c±5)',
+          firstVibMs !== null &&
+            firstVibMs - 100 <= 650 &&
+            finalVib &&
+            finalVib.active &&
+            Math.abs(finalVib.rateHz - 5.5) <= 0.6 &&
+            Math.abs(finalVib.depthCents - 18) <= 5,
+          JSON.stringify({ firstVibMs, onsetDelayMs: firstVibMs === null ? null : firstVibMs - 100, finalVib })
+        );
+      } catch (err) {
+        fail += 1;
+        lines.push(`FAIL 例外 ${err && err.stack ? err.stack : err.message}`);
+      }
+
+      lines.push(`SUMMARY pass=${pass} fail=${fail}`);
+      document.getElementById('result').textContent = lines.join('\n');
+    })();
+  </script>
+</body>
+</html>

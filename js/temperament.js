@@ -443,8 +443,27 @@
     return `${arrow}${rounded.toFixed(1)}`;
   }
 
+  /**
+   * 調固定（KEY）モード時の実音ピッチクラスに対する純正律セント補正値を返す
+   * @param {number} concertPc
+   * @param {number} pureConcertRootPc
+   * @param {'major'|'minor'} [pureKeyScale='major']
+   * @returns {number}
+   */
+  function getPureKeyCentOffset(concertPc, pureConcertRootPc, pureKeyScale = 'major') {
+    const rel = normalizePc(concertPc - pureConcertRootPc);
+    if (pureKeyScale === 'minor') {
+      return BASE_PURE_MINOR_CENTS[rel] || 0;
+    }
+    if (rel === 10) {
+      return PYTHAGOREAN_7TH_CENT;
+    }
+    return BASE_PURE_CENTS[rel] || 0;
+  }
+
   HD.Temperament = {
     analyze,
+    getPureKeyCentOffset,
     formatCents,
     formatCentsWithArrow,
     NOTE_NAMES_FLAT,
