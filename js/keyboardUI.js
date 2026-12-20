@@ -82,6 +82,8 @@
         'ontouchstart' in global || Boolean(global.navigator && global.navigator.maxTouchPoints > 0);
       // モーダル表示中などに物理キー入力を一時抑止するフラグ
       this.inputEnabled = true;
+      // 指スライドによる隣接鍵盤への切替（グリッサンド演奏）の有効／無効
+      this.glissandoEnabled = options.glissandoEnabled !== false;
 
       this._bindEvents();
       this.render(this.startMidi, this.octaves);
@@ -191,6 +193,14 @@
       if (this.labelMode === normalized) return;
       this.labelMode = normalized;
       this.render(this.startMidi, this.octaves);
+    }
+
+    /**
+     * グリッサンド（スライド演奏）の有効／無効を切り替える
+     * @param {boolean} enabled
+     */
+    setGlissandoEnabled(enabled) {
+      this.glissandoEnabled = Boolean(enabled);
     }
 
     /**
@@ -361,6 +371,7 @@
           });
           return;
         }
+        if (!this.glissandoEnabled) return;
 
         const prevMidi = this.activePointers.get(e.pointerId);
         const nextMidi = this._findMidiAtPoint(e.clientX, e.clientY);
@@ -419,6 +430,7 @@
         'touchmove',
         (e) => {
           e.preventDefault();
+          if (!this.glissandoEnabled) return;
           const changed = e.changedTouches || [];
           for (let i = 0; i < changed.length; i += 1) {
             const touch = changed[i];

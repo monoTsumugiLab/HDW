@@ -160,7 +160,7 @@
             <h2 class="module-label">基準ピッチ</h2>
             <div class="stepper-control">
               <button type="button" class="ctrl-btn stepper-btn" id="btn-pitch-down" aria-label="基準ピッチを下げる">−</button>
-              <div class="stepper-value" id="pitch-value">442 Hz</div>
+              <button type="button" class="stepper-value stepper-value-btn" id="pitch-value" aria-haspopup="dialog" aria-expanded="false" title="タップして基準ピッチを直接変更">442 Hz</button>
               <button type="button" class="ctrl-btn stepper-btn" id="btn-pitch-up" aria-label="基準ピッチを上げる">＋</button>
             </div>
           </section>
@@ -284,7 +284,7 @@
             <h2 class="module-label">テンポ (BPM)</h2>
             <div class="stepper-control">
               <button type="button" class="ctrl-btn stepper-btn" id="btn-tempo-down" aria-label="テンポを下げる">−</button>
-              <div class="stepper-value" id="tempo-value">♩= 120</div>
+              <button type="button" class="stepper-value stepper-value-btn" id="tempo-value" aria-haspopup="dialog" aria-expanded="false" title="タップしてテンポを直接変更">♩= 120</button>
               <button type="button" class="ctrl-btn stepper-btn" id="btn-tempo-up" aria-label="テンポを上げる">＋</button>
             </div>
           </section>
@@ -389,7 +389,7 @@
                 <div class="switch-row-3 compact tol-group" role="group" aria-label="ターゲット許容幅">
                   <button type="button" class="ctrl-btn" data-tolerance="10" aria-pressed="false">
                     <span class="led" aria-hidden="true"></span>
-                    <span class="btn-text">±10</span>
+                    <span class="btn-text">±10c</span>
                   </button>
                   <button type="button" class="ctrl-btn is-selected" data-tolerance="5" aria-pressed="true">
                     <span class="led" aria-hidden="true"></span>
@@ -436,16 +436,11 @@
         <!-- スリム1行サブバー：楽器別お手本・マイ手本B1-B3・録音再生 -->
         <div class="analyzer-subbar" aria-label="楽器目安・マイ手本・録音再生バー">
           <div class="subbar-group subbar-left">
-            <label class="subbar-label" for="analyzer-instrument">楽器</label>
-            <select id="analyzer-instrument" class="subbar-select" aria-label="楽器別お手本倍音の選択">
-              <option value="standard">標準</option>
-              <option value="flute">フルート</option>
-              <option value="clarinet">クラリネット</option>
-              <option value="trumpet">トランペット</option>
-              <option value="horn">ホルン</option>
-              <option value="sax">サックス</option>
-              <option value="oboe">オーボエ</option>
-            </select>
+            <span class="subbar-label">楽器</span>
+            <button type="button" class="mini-btn subbar-select-btn" id="btn-analyzer-instrument" aria-haspopup="listbox" aria-expanded="false" title="楽器別お手本倍音を選択">
+              <span id="analyzer-instrument-label">標準</span><span class="caret" aria-hidden="true">▾</span>
+            </button>
+            <button type="button" class="mini-btn subbar-tune-btn" id="btn-analyzer-mic-tune" aria-haspopup="dialog" aria-expanded="false" title="マイクゲイン・ノイズゲートをリアルタイム調整">感度</button>
             <span class="subbar-sep" aria-hidden="true"></span>
             <span class="subbar-label">マイ手本</span>
             <div class="subbar-btn-group" role="group" aria-label="マイ手本スロット B1からB3">
@@ -469,6 +464,37 @@
             <button type="button" class="mini-btn slow-btn" id="btn-rec-slow" disabled aria-pressed="false">0.75x</button>
             <button type="button" class="mini-btn" id="btn-rec-clear" disabled>消去</button>
             <span class="rec-time-readout" id="rec-time-readout">0.0 / 0.0s</span>
+          </div>
+        </div>
+
+        <!-- 楽器選択カスタムポップオーバー（90度回転時も正しい向きで開く） -->
+        <div class="stage-popover instrument-popover" id="instrument-popover" role="listbox" aria-label="楽器別お手本倍音の選択" hidden>
+          <div class="instrument-option-grid">
+            <button type="button" class="mini-btn instrument-option-btn is-selected" data-instrument-option="standard" role="option" aria-selected="true">標準</button>
+            <button type="button" class="mini-btn instrument-option-btn" data-instrument-option="flute" role="option" aria-selected="false">フルート</button>
+            <button type="button" class="mini-btn instrument-option-btn" data-instrument-option="clarinet" role="option" aria-selected="false">クラリネット</button>
+            <button type="button" class="mini-btn instrument-option-btn" data-instrument-option="trumpet" role="option" aria-selected="false">トランペット</button>
+            <button type="button" class="mini-btn instrument-option-btn" data-instrument-option="horn" role="option" aria-selected="false">ホルン</button>
+            <button type="button" class="mini-btn instrument-option-btn" data-instrument-option="sax" role="option" aria-selected="false">サックス</button>
+            <button type="button" class="mini-btn instrument-option-btn" data-instrument-option="oboe" role="option" aria-selected="false">オーボエ</button>
+          </div>
+        </div>
+
+        <!-- マイク感度・ノイズゲート リアルタイム調整ポップオーバー -->
+        <div class="stage-popover mic-tune-popover" id="mic-tune-popover" role="dialog" aria-label="マイク感度リアルタイム調整" hidden>
+          <div class="popover-header">
+            <span class="popover-title">マイク感度 / ノイズゲート</span>
+            <button type="button" class="mini-btn popover-close-btn" id="btn-mic-tune-close" aria-label="感度調整を閉じる">✕</button>
+          </div>
+          <div class="popover-slider-row">
+            <label class="popover-label" for="quick-mic-gain">ゲイン</label>
+            <input type="range" id="quick-mic-gain" min="-30" max="18" step="1" value="0" aria-label="マイク入力ゲイン即時調整">
+            <span class="fader-readout wide" id="quick-mic-gain-val">0 dB</span>
+          </div>
+          <div class="popover-slider-row">
+            <label class="popover-label" for="quick-noise-gate">ゲート</label>
+            <input type="range" id="quick-noise-gate" min="-64" max="-16" step="2" value="-36" aria-label="ノイズゲート即時調整">
+            <span class="fader-readout wide" id="quick-noise-gate-val">-36 dB</span>
           </div>
         </div>
 
@@ -496,7 +522,7 @@
               <div class="freeze-badge" id="analyzer-freeze-badge" hidden></div>
             </div>
 
-            <div class="diagnosis-card" aria-label="演奏状態3項目診断">
+            <div class="diagnosis-card" aria-label="演奏状態4項目診断">
               <div class="diag-summary is-idle" id="diag-summary">音を鳴らすと自動で判定します</div>
               <div class="diag-list">
                 <div class="diag-row">
@@ -553,6 +579,44 @@
           </div>
         </div>
       </section>
+      <!-- 基準ピッチ クイック調整ポップオーバー -->
+      <div class="quick-popover" id="pitch-popover" role="dialog" aria-label="基準ピッチ調整" hidden>
+        <div class="popover-header">
+          <span class="popover-title">基準ピッチ (A4)</span>
+          <button type="button" class="mini-btn popover-close-btn" id="btn-pitch-popover-close" aria-label="基準ピッチ調整を閉じる">✕</button>
+        </div>
+        <div class="popover-preset-row" role="group" aria-label="基準ピッチプリセット">
+          <button type="button" class="mini-btn popover-preset-btn" data-pitch-preset="440">440</button>
+          <button type="button" class="mini-btn popover-preset-btn" data-pitch-preset="441">441</button>
+          <button type="button" class="mini-btn popover-preset-btn" data-pitch-preset="442">442</button>
+          <button type="button" class="mini-btn popover-preset-btn" data-pitch-preset="443">443</button>
+          <button type="button" class="mini-btn popover-preset-btn" data-pitch-preset="444">444</button>
+        </div>
+        <div class="popover-slider-row">
+          <input type="range" id="quick-pitch-slider" min="430" max="450" step="1" value="442" aria-label="基準ピッチスライダー">
+          <span class="fader-readout wide" id="quick-pitch-val">442 Hz</span>
+        </div>
+      </div>
+
+      <!-- テンポ (BPM) クイック調整ポップオーバー -->
+      <div class="quick-popover" id="tempo-popover" role="dialog" aria-label="テンポ調整" hidden>
+        <div class="popover-header">
+          <span class="popover-title">テンポ (BPM)</span>
+          <button type="button" class="mini-btn popover-close-btn" id="btn-tempo-popover-close" aria-label="テンポ調整を閉じる">✕</button>
+        </div>
+        <div class="popover-preset-row" role="group" aria-label="テンポプリセット">
+          <button type="button" class="mini-btn popover-preset-btn" data-tempo-preset="60">60</button>
+          <button type="button" class="mini-btn popover-preset-btn" data-tempo-preset="80">80</button>
+          <button type="button" class="mini-btn popover-preset-btn" data-tempo-preset="100">100</button>
+          <button type="button" class="mini-btn popover-preset-btn" data-tempo-preset="120">120</button>
+          <button type="button" class="mini-btn popover-preset-btn" data-tempo-preset="140">140</button>
+          <button type="button" class="mini-btn popover-preset-btn" data-tempo-preset="160">160</button>
+        </div>
+        <div class="popover-slider-row">
+          <input type="range" id="quick-tempo-slider" min="30" max="250" step="1" value="120" aria-label="テンポスライダー">
+          <input type="number" class="quick-number-input" id="quick-tempo-input" min="30" max="250" step="1" value="120" aria-label="テンポ数値入力">
+        </div>
+      </div>
     </div>
 
     <!-- 4. 詳細設定モーダル（app-shell内に置くことで縦持ち90度回転時にも正しい横向きで表示される） -->
@@ -563,155 +627,171 @@
           <button type="button" class="topbar-btn" id="btn-settings-close" aria-label="設定を閉じる">閉じる</button>
         </header>
 
+        <div class="settings-tabs" role="tablist" aria-label="設定カテゴリ">
+          <button type="button" class="settings-tab is-active" data-settings-tab="audio" role="tab" aria-selected="true">音響・音律</button>
+          <button type="button" class="settings-tab" data-settings-tab="keyboard" role="tab" aria-selected="false">鍵盤・操作</button>
+          <button type="button" class="settings-tab" data-settings-tab="analyzer" role="tab" aria-selected="false">分析・マイク</button>
+        </div>
+
         <div class="settings-body">
-          <!-- 同時打鍵安定化 -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">同時打鍵ピッチ安定化</div>
-              <div class="setting-desc">和音打鍵直後の時間窓内で高速に純正律へ収束させます</div>
-            </div>
-            <button type="button" class="ctrl-btn setting-toggle is-selected" id="set-stabilize-attack" aria-pressed="true">
-              <span class="led" aria-hidden="true"></span>
-              <span class="btn-text" id="set-stabilize-attack-text">ON</span>
-            </button>
-          </div>
-
-          <!-- 同時打鍵窓 -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">同時打鍵判定窓</div>
-              <div class="setting-desc">同時押しとみなす時間範囲（0〜120 ms）</div>
-            </div>
-            <div class="setting-slider-wrap">
-              <input type="range" id="set-attack-window" min="0" max="120" step="5" value="45" aria-label="同時打鍵判定窓">
-              <span class="fader-readout wide" id="set-attack-window-val">45 ms</span>
-            </div>
-          </div>
-
-          <!-- 同時打鍵高速収束時間 -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">同時打鍵収束時間</div>
-              <div class="setting-desc">窓内で和音が揃った際の高速収束（1〜50 ms）</div>
-            </div>
-            <div class="setting-slider-wrap">
-              <input type="range" id="set-fast-snap" min="1" max="50" step="1" value="6" aria-label="同時打鍵収束時間">
-              <span class="fader-readout wide" id="set-fast-snap-val">6 ms</span>
-            </div>
-          </div>
-
-          <!-- 持続音ピッチ遷移時間 -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">持続音ピッチ遷移時間</div>
-              <div class="setting-desc">HOLD中や音律切替時の滑らかさ（1〜200 ms）</div>
-            </div>
-            <div class="setting-slider-wrap">
-              <input type="range" id="set-pitch-glide" min="1" max="200" step="1" value="25" aria-label="持続音ピッチ遷移時間">
-              <span class="fader-readout wide" id="set-pitch-glide-val">25 ms</span>
-            </div>
-          </div>
-
-          <!-- 倍音位相分散 -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">倍音位相分散 (Schroeder位相)</div>
-              <div class="setting-desc">純正律での倍音打ち消し合いによる音色ムラを軽減します</div>
-            </div>
-            <button type="button" class="ctrl-btn setting-toggle is-selected" id="set-phase-dispersion" aria-pressed="true">
-              <span class="led" aria-hidden="true"></span>
-              <span class="btn-text" id="set-phase-dispersion-text">ON</span>
-            </button>
-          </div>
-
-          <!-- 属七の第7音タイプ -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">属七(7th)の第7音</div>
-              <div class="setting-desc">AUTO時の属七・9thに適用。16:9=機能和声向け(既定) / 7:4=倍音列の自然七度(かなり低め) / 9:5=高め</div>
-            </div>
-            <div class="switch-row-3 setting-choices" role="group" aria-label="属七の第7音設定">
-              <button type="button" class="ctrl-btn is-selected" data-dom7-mode="pythagorean16_9" aria-pressed="true">
+          <!-- タブ1：音響・音律 -->
+          <div class="settings-pane" data-settings-pane="audio" role="tabpanel">
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">同時打鍵ピッチ安定化</div>
+                <div class="setting-desc">和音打鍵直後の時間窓内で高速に純正律へ収束させます</div>
+              </div>
+              <button type="button" class="ctrl-btn setting-toggle is-selected" id="set-stabilize-attack" aria-pressed="true">
                 <span class="led" aria-hidden="true"></span>
-                <span class="btn-text">16:9 (-4c)</span>
-              </button>
-              <button type="button" class="ctrl-btn" data-dom7-mode="harmonic7_4" aria-pressed="false">
-                <span class="led" aria-hidden="true"></span>
-                <span class="btn-text">7:4 (-31c)</span>
-              </button>
-              <button type="button" class="ctrl-btn" data-dom7-mode="just9_5" aria-pressed="false">
-                <span class="led" aria-hidden="true"></span>
-                <span class="btn-text">9:5 (+18c)</span>
+                <span class="btn-text" id="set-stabilize-attack-text">ON</span>
               </button>
             </div>
-          </div>
 
-          <!-- 鍵盤ラベル表示 -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">鍵盤ラベル表示</div>
-              <div class="setting-desc">鍵盤上の音名およびPCキー表記を切り替えます</div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">同時打鍵判定窓</div>
+                <div class="setting-desc">同時押しとみなす時間範囲（0〜120 ms）</div>
+              </div>
+              <div class="setting-slider-wrap">
+                <input type="range" id="set-attack-window" min="0" max="120" step="5" value="45" aria-label="同時打鍵判定窓">
+                <span class="fader-readout wide" id="set-attack-window-val">45 ms</span>
+              </div>
             </div>
-            <div class="switch-row-3 setting-choices" role="group" aria-label="鍵盤ラベル表示">
-              <button type="button" class="ctrl-btn is-selected" data-label-mode="c_only" aria-pressed="true">
+
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">同時打鍵収束時間</div>
+                <div class="setting-desc">窓内で和音が揃った際の高速収束（1〜50 ms）</div>
+              </div>
+              <div class="setting-slider-wrap">
+                <input type="range" id="set-fast-snap" min="1" max="50" step="1" value="6" aria-label="同時打鍵収束時間">
+                <span class="fader-readout wide" id="set-fast-snap-val">6 ms</span>
+              </div>
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">持続音ピッチ遷移時間</div>
+                <div class="setting-desc">HOLD中や音律切替時の滑らかさ（1〜200 ms）</div>
+              </div>
+              <div class="setting-slider-wrap">
+                <input type="range" id="set-pitch-glide" min="1" max="200" step="1" value="25" aria-label="持続音ピッチ遷移時間">
+                <span class="fader-readout wide" id="set-pitch-glide-val">25 ms</span>
+              </div>
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">倍音位相分散 (Schroeder位相)</div>
+                <div class="setting-desc">純正律での倍音打ち消し合いによる音色ムラを軽減します</div>
+              </div>
+              <button type="button" class="ctrl-btn setting-toggle is-selected" id="set-phase-dispersion" aria-pressed="true">
                 <span class="led" aria-hidden="true"></span>
-                <span class="btn-text">C音のみ</span>
+                <span class="btn-text" id="set-phase-dispersion-text">ON</span>
               </button>
-              <button type="button" class="ctrl-btn" data-label-mode="all_white" aria-pressed="false">
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">属七(7th)の第7音</div>
+                <div class="setting-desc">AUTO時の属七・9thに適用。16:9=機能和声向け(既定) / 7:4=倍音列の自然七度(かなり低め) / 9:5=高め</div>
+              </div>
+              <div class="switch-row-3 setting-choices" role="group" aria-label="属七の第7音設定">
+                <button type="button" class="ctrl-btn is-selected" data-dom7-mode="pythagorean16_9" aria-pressed="true">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">16:9 (-4c)</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-dom7-mode="harmonic7_4" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">7:4 (-31c)</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-dom7-mode="just9_5" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">9:5 (+18c)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- タブ2：鍵盤・操作 -->
+          <div class="settings-pane" data-settings-pane="keyboard" role="tabpanel" hidden>
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">スライド演奏 (グリッサンド)</div>
+                <div class="setting-desc">OFFにすると和音を押さえた際に指がずれても隣の音が誤って鳴りません</div>
+              </div>
+              <button type="button" class="ctrl-btn setting-toggle is-selected" id="set-glissando" aria-pressed="true">
                 <span class="led" aria-hidden="true"></span>
-                <span class="btn-text">全白鍵</span>
-              </button>
-              <button type="button" class="ctrl-btn" data-label-mode="with_shortcut" id="btn-label-shortcut" aria-pressed="false">
-                <span class="led" aria-hidden="true"></span>
-                <span class="btn-text">キー付</span>
+                <span class="btn-text" id="set-glissando-text">ON</span>
               </button>
             </div>
-          </div>
-          <!-- 鍵盤の横幅スケール -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">鍵盤の横幅</div>
-              <div class="setting-desc">鍵盤1本あたりの横幅を調整します（40〜180%、狭くすると表示音域が広がります）</div>
+
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">鍵盤ラベル表示</div>
+                <div class="setting-desc">鍵盤上の音名およびPCキー表記を切り替えます</div>
+              </div>
+              <div class="switch-row-3 setting-choices" role="group" aria-label="鍵盤ラベル表示">
+                <button type="button" class="ctrl-btn is-selected" data-label-mode="c_only" aria-pressed="true">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">C音のみ</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-label-mode="all_white" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">全白鍵</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-label-mode="with_shortcut" id="btn-label-shortcut" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">キー付</span>
+                </button>
+              </div>
             </div>
-            <div class="setting-slider-wrap">
-              <input type="range" id="set-key-width" min="40" max="180" step="5" value="100" aria-label="鍵盤の横幅">
-              <span class="fader-readout wide" id="set-key-width-val">100%</span>
+
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">鍵盤の横幅</div>
+                <div class="setting-desc">鍵盤1本あたりの横幅を調整します（40〜180%、狭くすると表示音域が広がります）</div>
+              </div>
+              <div class="setting-slider-wrap">
+                <input type="range" id="set-key-width" min="40" max="180" step="5" value="100" aria-label="鍵盤の横幅">
+                <span class="fader-readout wide" id="set-key-width-val">100%</span>
+              </div>
             </div>
           </div>
 
-          <!-- マイク入力ゲイン -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">マイク入力ゲイン</div>
-              <div class="setting-desc">分析用マイク信号の増幅量（-30〜+18 dB）</div>
+          <!-- タブ3：分析・マイク -->
+          <div class="settings-pane" data-settings-pane="analyzer" role="tabpanel" hidden>
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">マイク入力ゲイン</div>
+                <div class="setting-desc">分析用マイク信号の増幅量（-30〜+18 dB）</div>
+              </div>
+              <div class="setting-slider-wrap">
+                <input type="range" id="set-mic-gain" min="-30" max="18" step="1" value="0" aria-label="マイク入力ゲイン">
+                <span class="fader-readout wide" id="set-mic-gain-val">0 dB</span>
+              </div>
             </div>
-            <div class="setting-slider-wrap">
-              <input type="range" id="set-mic-gain" min="-30" max="18" step="1" value="0" aria-label="マイク入力ゲイン">
-              <span class="fader-readout wide" id="set-mic-gain-val">0 dB</span>
-            </div>
-          </div>
 
-          <!-- ノイズゲート -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">分析ノイズゲート（検出閾値）</div>
-              <div class="setting-desc">雑音を拾ってちらつく場合は右（高め）へ調整します（-64〜-16 dB）</div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">分析ノイズゲート（検出閾値）</div>
+                <div class="setting-desc">雑音を拾ってちらつく場合は右（高め）へ調整します（-64〜-16 dB）</div>
+              </div>
+              <div class="setting-slider-wrap">
+                <input type="range" id="set-noise-gate" min="-64" max="-16" step="2" value="-36" aria-label="分析ノイズゲート">
+                <span class="fader-readout wide" id="set-noise-gate-val">-36 dB</span>
+              </div>
             </div>
-            <div class="setting-slider-wrap">
-              <input type="range" id="set-noise-gate" min="-64" max="-16" step="2" value="-36" aria-label="分析ノイズゲート">
-              <span class="fader-readout wide" id="set-noise-gate-val">-36 dB</span>
-            </div>
-          </div>
 
-          <!-- 分析グラフ平滑化 -->
-          <div class="setting-item">
-            <div class="setting-info">
-              <div class="setting-name">分析グラフ平滑化</div>
-              <div class="setting-desc">倍音・スペクトラム表示の時間的な滑らかさ（20〜90%）</div>
-            </div>
-            <div class="setting-slider-wrap">
-              <input type="range" id="set-analyzer-smooth" min="20" max="90" step="5" value="70" aria-label="分析グラフ平滑化">
-              <span class="fader-readout wide" id="set-analyzer-smooth-val">70%</span>
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">分析グラフ平滑化</div>
+                <div class="setting-desc">倍音・スペクトラム表示の時間的な滑らかさ（20〜90%）</div>
+              </div>
+              <div class="setting-slider-wrap">
+                <input type="range" id="set-analyzer-smooth" min="20" max="90" step="5" value="70" aria-label="分析グラフ平滑化">
+                <span class="fader-readout wide" id="set-analyzer-smooth-val">70%</span>
+              </div>
             </div>
           </div>
         </div>

@@ -126,6 +126,7 @@
     pureKeyScale: 'major',    // 'major' | 'minor'（調固定時の長調／短調）
     dom7Mode: DEFAULT_DOM7_MODE, // 'pythagorean16_9' | 'harmonic7_4' | 'just9_5'
     keyLabelMode: 'c_only',   // 'c_only' | 'all_white' | 'with_shortcut'
+    glissandoEnabled: true,   // 鍵盤スライド演奏（グリッサンド）
     keyWidthScale: DEFAULT_KEY_WIDTH_SCALE, // 60〜180 (%)
     transpose: 0,             // 0 | -2 | 3 | 5
     hold: false,
@@ -277,6 +278,7 @@
         pureKeyScale: state.pureKeyScale,
         dom7Mode: state.dom7Mode,
         keyLabelMode: state.keyLabelMode,
+        glissandoEnabled: state.glissandoEnabled,
         keyWidthScale: state.keyWidthScale,
         transpose: state.transpose,
         pitch: state.pitch,
@@ -345,6 +347,9 @@
         saved.keyLabelMode === 'with_shortcut'
       ) {
         state.keyLabelMode = saved.keyLabelMode;
+      }
+      if (typeof saved.glissandoEnabled === 'boolean') {
+        state.glissandoEnabled = saved.glissandoEnabled;
       }
       if (
         typeof saved.keyWidthScale === 'number' &&
@@ -682,8 +687,11 @@
       const prefix = state.transpose !== 0 ? '実音:' : 'KEY: ';
       const isKeyFixed = isPure && state.pureRootMode === 'key';
       dom.pureKeyValue.disabled = !isPure;
+      const scaleLabel = state.pureKeyScale === 'minor' ? 'min' : 'Maj';
       dom.pureKeyValue.textContent =
-        state.pureRootMode === 'key' ? `${prefix}${keyName}` : `(${keyName})`;
+        state.pureRootMode === 'key'
+          ? `${prefix}${baseName} ${scaleLabel} ⇄`
+          : `(${baseName} ${scaleLabel})`;
       dom.pureKeyValue.classList.toggle('is-key-fixed', isKeyFixed);
       dom.pureKeyValue.classList.toggle('is-minor', isKeyFixed && state.pureKeyScale === 'minor');
     }
@@ -707,6 +715,13 @@
     dom.pitchValue.textContent = `${state.pitch} Hz`;
     dom.btnPitchDown.disabled = state.pitch <= MIN_PITCH;
     dom.btnPitchUp.disabled = state.pitch >= MAX_PITCH;
+    if (dom.quickPitchSlider) dom.quickPitchSlider.value = String(state.pitch);
+    if (dom.quickPitchVal) dom.quickPitchVal.textContent = `${state.pitch} Hz`;
+    if (dom.pitchPresetBtns) {
+      dom.pitchPresetBtns.forEach((btn) => {
+        btn.classList.toggle('is-selected', Number(btn.dataset.pitchPreset) === state.pitch);
+      });
+    }
 
     const lowName = `C${state.baseOctave}`;
     const highName = `C${state.baseOctave + state.octavesVisible}`;
@@ -741,6 +756,7 @@
    * 下段パネル（ハーモニー / メモリ / メトロノーム / 分析）の表示状態を切り替える
    */
   function syncDeckMode() {
+    closeAllPopovers();
     // タブ切替時は未完了の記憶待機・初期化確認を安全にリセットする
     if (state.deckMode !== 'memory') {
       state.isMemorySaveMode = false;
@@ -836,8 +852,20 @@
       dom.analyzerMiniDot.classList.toggle('is-synth-active', !isMic && !recSt.isRecording && isAnalyzer);
     }
 
-    if (dom.analyzerInstrument) {
-      dom.analyzerInstrument.value = state.analyzer.instrument;
+    const instProfiles = HD.AnalyzerEngine && HD.AnalyzerEngine.INSTRUMENT_PROFILES;
+    const instLabel =
+      instProfiles && instProfiles[state.analyzer.instrument]
+        ? instProfiles[state.analyzer.instrument].label
+        : '標準';
+    if (dom.analyzerInstrumentLabel) {
+      dom.analyzerInstrumentLabel.textContent = instLabel;
+    }
+    if (dom.instrumentOptionBtns) {
+      dom.instrumentOptionBtns.forEach((btn) => {
+        const selected = btn.dataset.instrumentOption === state.analyzer.instrument;
+        btn.classList.toggle('is-selected', selected);
+        btn.setAttribute('aria-selected', String(selected));
+      });
     }
 
     if (dom.bestSlotBtns) {
@@ -979,6 +1007,15 @@
     dom.tempoValue.textContent = `♩= ${state.metro.bpm}`;
     dom.btnTempoDown.disabled = state.metro.bpm <= MIN_BPM;
     dom.btnTempoUp.disabled = state.metro.bpm >= MAX_BPM;
+    if (dom.quickTempoSlider) dom.quickTempoSlider.value = String(state.metro.bpm);
+    if (dom.quickTempoInput && document.activeElement !== dom.quickTempoInput) {
+      dom.quickTempoInput.value = String(state.metro.bpm);
+    }
+    if (dom.tempoPresetBtns) {
+      dom.tempoPresetBtns.forEach((btn) => {
+        btn.classList.toggle('is-selected', Number(btn.dataset.tempoPreset) === state.metro.bpm);
+      });
+    }
 
     dom.beatValue.textContent =
       state.metro.beats === 0 ? '0 (無)' : `${state.metro.beats} 拍子`;
@@ -1217,6 +1254,12 @@
       dom.setKeyWidth.value = String(state.keyWidthScale);
       if (dom.setKeyWidthVal) dom.setKeyWidthVal.textContent = `${state.keyWidthScale}%`;
     }
+    if (dom.setGlissando) {
+      const on = Boolean(state.glissandoEnabled);
+      dom.setGlissando.classList.toggle('is-selected', on);
+      dom.setGlissando.setAttribute('aria-pressed', String(on));
+      if (dom.setGlissandoText) dom.setGlissandoText.textContent = on ? 'ON' : 'OFF';
+    }
     if (dom.setMicGain) {
       dom.setMicGain.value = String(state.analyzer.micGainDb);
       if (dom.setMicGainVal) {
@@ -1224,13 +1267,91 @@
         dom.setMicGainVal.textContent = `${sign}${state.analyzer.micGainDb} dB`;
       }
     }
+    if (dom.quickMicGain) {
+      dom.quickMicGain.value = String(state.analyzer.micGainDb);
+      if (dom.quickMicGainVal) {
+        const sign = state.analyzer.micGainDb > 0 ? '+' : '';
+        dom.quickMicGainVal.textContent = `${sign}${state.analyzer.micGainDb} dB`;
+      }
+    }
     if (dom.setNoiseGate) {
       dom.setNoiseGate.value = String(state.analyzer.noiseGateDb);
       if (dom.setNoiseGateVal) dom.setNoiseGateVal.textContent = `${state.analyzer.noiseGateDb} dB`;
     }
+    if (dom.quickNoiseGate) {
+      dom.quickNoiseGate.value = String(state.analyzer.noiseGateDb);
+      if (dom.quickNoiseGateVal) dom.quickNoiseGateVal.textContent = `${state.analyzer.noiseGateDb} dB`;
+    }
     if (dom.setAnalyzerSmooth) {
       dom.setAnalyzerSmooth.value = String(state.analyzer.smoothing);
       if (dom.setAnalyzerSmoothVal) dom.setAnalyzerSmoothVal.textContent = `${state.analyzer.smoothing}%`;
+    }
+  }
+
+  /**
+   * すべてのクイックポップオーバー（楽器選択・マイク感度・基準ピッチ・テンポ）を閉じる
+   */
+  function closeAllPopovers() {
+    const pairs = [
+      [dom.instrumentPopover, dom.btnAnalyzerInstrument],
+      [dom.micTunePopover, dom.btnAnalyzerMicTune],
+      [dom.pitchPopover, dom.pitchValue],
+      [dom.tempoPopover, dom.tempoValue]
+    ];
+    pairs.forEach(([pop, btn]) => {
+      if (pop) pop.hidden = true;
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.classList.remove('is-open');
+      }
+    });
+  }
+
+  /**
+   * いずれかのポップオーバーが開いているかを返す
+   * @returns {boolean}
+   */
+  function hasOpenPopover() {
+    return [dom.instrumentPopover, dom.micTunePopover, dom.pitchPopover, dom.tempoPopover].some(
+      (pop) => Boolean(pop && !pop.hidden)
+    );
+  }
+
+  /**
+   * 指定ポップオーバーの表示を切り替える（他は自動で閉じる）
+   * @param {HTMLElement|null} popoverEl
+   * @param {HTMLElement|null} triggerEl
+   */
+  function togglePopover(popoverEl, triggerEl) {
+    if (!popoverEl) return;
+    const willOpen = popoverEl.hidden;
+    closeAllPopovers();
+    if (willOpen) {
+      popoverEl.hidden = false;
+      if (triggerEl) {
+        triggerEl.setAttribute('aria-expanded', 'true');
+        triggerEl.classList.add('is-open');
+      }
+    }
+  }
+
+  /**
+   * 詳細設定モーダル内の表示タブを切り替える
+   * @param {'audio'|'keyboard'|'analyzer'} tabKey
+   */
+  function setSettingsTab(tabKey) {
+    const nextKey = tabKey === 'keyboard' || tabKey === 'analyzer' ? tabKey : 'audio';
+    if (dom.settingsTabs) {
+      dom.settingsTabs.forEach((tab) => {
+        const active = tab.dataset.settingsTab === nextKey;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-selected', String(active));
+      });
+    }
+    if (dom.settingsPanes) {
+      dom.settingsPanes.forEach((pane) => {
+        pane.hidden = pane.dataset.settingsPane !== nextKey;
+      });
     }
   }
 
@@ -1240,6 +1361,7 @@
    */
   function toggleSettingsModal(open) {
     if (!dom.settingsModal) return;
+    if (open) closeAllPopovers();
     dom.settingsModal.hidden = !open;
 
     if (keyboardUI && typeof keyboardUI.setInputEnabled === 'function') {
@@ -1247,6 +1369,8 @@
     }
 
     if (open) {
+      // 分析タブ表示中は直接マイク設定タブを開く
+      setSettingsTab(state.deckMode === 'analyzer' ? 'analyzer' : 'audio');
       syncSettingsModal();
       if (dom.btnSettingsClose) {
         dom.btnSettingsClose.focus();
@@ -1441,7 +1565,27 @@
 
     dom.btnAnalyzerRec = document.getElementById('btn-analyzer-rec');
     dom.analyzerRecText = document.getElementById('analyzer-rec-text');
-    dom.analyzerInstrument = document.getElementById('analyzer-instrument');
+    dom.btnAnalyzerInstrument = document.getElementById('btn-analyzer-instrument');
+    dom.analyzerInstrumentLabel = document.getElementById('analyzer-instrument-label');
+    dom.instrumentPopover = document.getElementById('instrument-popover');
+    dom.instrumentOptionBtns = document.querySelectorAll('[data-instrument-option]');
+    dom.btnAnalyzerMicTune = document.getElementById('btn-analyzer-mic-tune');
+    dom.micTunePopover = document.getElementById('mic-tune-popover');
+    dom.btnMicTuneClose = document.getElementById('btn-mic-tune-close');
+    dom.quickMicGain = document.getElementById('quick-mic-gain');
+    dom.quickMicGainVal = document.getElementById('quick-mic-gain-val');
+    dom.quickNoiseGate = document.getElementById('quick-noise-gate');
+    dom.quickNoiseGateVal = document.getElementById('quick-noise-gate-val');
+    dom.pitchPopover = document.getElementById('pitch-popover');
+    dom.btnPitchPopoverClose = document.getElementById('btn-pitch-popover-close');
+    dom.pitchPresetBtns = document.querySelectorAll('[data-pitch-preset]');
+    dom.quickPitchSlider = document.getElementById('quick-pitch-slider');
+    dom.quickPitchVal = document.getElementById('quick-pitch-val');
+    dom.tempoPopover = document.getElementById('tempo-popover');
+    dom.btnTempoPopoverClose = document.getElementById('btn-tempo-popover-close');
+    dom.tempoPresetBtns = document.querySelectorAll('[data-tempo-preset]');
+    dom.quickTempoSlider = document.getElementById('quick-tempo-slider');
+    dom.quickTempoInput = document.getElementById('quick-tempo-input');
     dom.bestSlotBtns = document.querySelectorAll('[data-best-slot]');
     dom.btnBestSave = document.getElementById('btn-best-save');
     dom.analyzerSplitKeys = document.getElementById('analyzer-split-keys');
@@ -1480,6 +1624,10 @@
     dom.btnSettingsClose = document.getElementById('btn-settings-close');
     dom.btnSettingsDone = document.getElementById('btn-settings-done');
     dom.btnSettingsReset = document.getElementById('btn-settings-reset');
+    dom.settingsTabs = document.querySelectorAll('[data-settings-tab]');
+    dom.settingsPanes = document.querySelectorAll('[data-settings-pane]');
+    dom.setGlissando = document.getElementById('set-glissando');
+    dom.setGlissandoText = document.getElementById('set-glissando-text');
     dom.setStabilizeAttack = document.getElementById('set-stabilize-attack');
     dom.setStabilizeAttackText = document.getElementById('set-stabilize-attack-text');
     dom.setAttackWindow = document.getElementById('set-attack-window');
@@ -1603,6 +1751,7 @@
       startMidi: getStartMidi(),
       octaves: state.octavesVisible,
       labelMode: state.keyLabelMode,
+      glissandoEnabled: state.glissandoEnabled,
       onKeyDown: handleKeyDown,
       onKeyUp: handleKeyUp,
       onImeWarning: handleImeWarning
@@ -1826,18 +1975,106 @@
       });
     }
 
-    if (dom.analyzerInstrument) {
-      dom.analyzerInstrument.addEventListener('change', (e) => {
-        state.analyzer.instrument = e.target.value || 'standard';
-        if (analyzerEngine) {
-          analyzerEngine.setInstrument(state.analyzer.instrument);
-        }
-        saveStateToStorage();
-        if (analyzerUI && state.deckMode === 'analyzer') {
-          analyzerUI.renderFrame(performance.now());
-        }
+    if (dom.btnAnalyzerInstrument) {
+      dom.btnAnalyzerInstrument.addEventListener('click', () => {
+        togglePopover(dom.instrumentPopover, dom.btnAnalyzerInstrument);
       });
     }
+    if (dom.instrumentOptionBtns) {
+      dom.instrumentOptionBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.analyzer.instrument = btn.dataset.instrumentOption || 'standard';
+          if (analyzerEngine) {
+            analyzerEngine.setInstrument(state.analyzer.instrument);
+          }
+          saveStateToStorage();
+          syncAnalyzerPanel();
+          closeAllPopovers();
+          if (analyzerUI && state.deckMode === 'analyzer') {
+            analyzerUI.renderFrame(performance.now());
+          }
+        });
+      });
+    }
+
+    if (dom.btnAnalyzerMicTune) {
+      dom.btnAnalyzerMicTune.addEventListener('click', () => {
+        syncSettingsModal();
+        togglePopover(dom.micTunePopover, dom.btnAnalyzerMicTune);
+      });
+    }
+    if (dom.btnMicTuneClose) {
+      dom.btnMicTuneClose.addEventListener('click', closeAllPopovers);
+    }
+
+    // 基準ピッチ・テンポのクイック調整ポップオーバー
+    if (dom.pitchValue) {
+      dom.pitchValue.addEventListener('click', () => {
+        togglePopover(dom.pitchPopover, dom.pitchValue);
+      });
+    }
+    if (dom.btnPitchPopoverClose) {
+      dom.btnPitchPopoverClose.addEventListener('click', closeAllPopovers);
+    }
+    const setPitchExact = (val) => {
+      const nextPitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, Math.round(val)));
+      state.pitch = nextPitch;
+      syncControlPanel();
+      recalculateAndSync();
+      saveStateToStorage();
+    };
+    if (dom.pitchPresetBtns) {
+      dom.pitchPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => setPitchExact(Number(btn.dataset.pitchPreset)));
+      });
+    }
+    if (dom.quickPitchSlider) {
+      dom.quickPitchSlider.addEventListener('input', (e) => setPitchExact(Number(e.target.value)));
+      bindRotatedFader(dom.quickPitchSlider, setPitchExact);
+    }
+
+    if (dom.tempoValue) {
+      dom.tempoValue.addEventListener('click', () => {
+        togglePopover(dom.tempoPopover, dom.tempoValue);
+      });
+    }
+    if (dom.btnTempoPopoverClose) {
+      dom.btnTempoPopoverClose.addEventListener('click', closeAllPopovers);
+    }
+    const setTempoExact = (val) => {
+      if (!Number.isFinite(val)) return;
+      const clamped = Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(val)));
+      state.metro.bpm = metronomeEngine ? metronomeEngine.setBpm(clamped) : clamped;
+      syncMetronomePanel();
+      saveStateToStorage();
+    };
+    if (dom.tempoPresetBtns) {
+      dom.tempoPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => setTempoExact(Number(btn.dataset.tempoPreset)));
+      });
+    }
+    if (dom.quickTempoSlider) {
+      dom.quickTempoSlider.addEventListener('input', (e) => setTempoExact(Number(e.target.value)));
+      bindRotatedFader(dom.quickTempoSlider, setTempoExact);
+    }
+    if (dom.quickTempoInput) {
+      dom.quickTempoInput.addEventListener('change', (e) => setTempoExact(Number(e.target.value)));
+    }
+
+    // ポップオーバー外側タップで自動的に閉じる
+    document.addEventListener('pointerdown', (e) => {
+      if (!hasOpenPopover()) return;
+      const target = e.target;
+      if (!target || !target.closest) return;
+      const inside =
+        target.closest('.stage-popover') ||
+        target.closest('.quick-popover') ||
+        target.closest('#btn-analyzer-instrument') ||
+        target.closest('#btn-analyzer-mic-tune') ||
+        target.closest('#pitch-value') ||
+        target.closest('#tempo-value');
+      if (!inside) closeAllPopovers();
+    });
 
     if (dom.btnAnalyzerHold) {
       dom.btnAnalyzerHold.addEventListener('click', toggleHold);
@@ -1850,6 +2087,9 @@
     if (dom.btnBestSave) {
       dom.btnBestSave.addEventListener('click', () => {
         state.analyzer.isBestSaveMode = !state.analyzer.isBestSaveMode;
+        if (state.analyzer.isBestSaveMode) {
+          showTransientStatus('保存先スロット（B1〜B3）を押してください', 2200);
+        }
         syncAnalyzerPanel();
       });
     }
@@ -2181,31 +2421,61 @@
       bindRotatedFader(dom.setKeyWidth, handleKeyWidth);
     }
 
+    if (dom.settingsTabs) {
+      dom.settingsTabs.forEach((tab) => {
+        tab.addEventListener('click', () => setSettingsTab(tab.dataset.settingsTab));
+      });
+    }
+    if (dom.setGlissando) {
+      dom.setGlissando.addEventListener('click', () => {
+        state.glissandoEnabled = !state.glissandoEnabled;
+        if (keyboardUI && typeof keyboardUI.setGlissandoEnabled === 'function') {
+          keyboardUI.setGlissandoEnabled(state.glissandoEnabled);
+        }
+        saveStateToStorage();
+        syncSettingsModal();
+      });
+    }
+
     const handleMicGain = (val) => {
       if (typeof val !== 'number' || !Number.isFinite(val)) return;
       state.analyzer.micGainDb = Math.max(-30, Math.min(18, Math.round(val)));
       if (analyzerEngine) analyzerEngine.updateSettings({ micGainDb: state.analyzer.micGainDb });
-      if (dom.setMicGainVal) {
-        const sign = state.analyzer.micGainDb > 0 ? '+' : '';
-        dom.setMicGainVal.textContent = `${sign}${state.analyzer.micGainDb} dB`;
-      }
+      const sign = state.analyzer.micGainDb > 0 ? '+' : '';
+      const label = `${sign}${state.analyzer.micGainDb} dB`;
+      if (dom.setMicGain) dom.setMicGain.value = String(state.analyzer.micGainDb);
+      if (dom.setMicGainVal) dom.setMicGainVal.textContent = label;
+      if (dom.quickMicGain) dom.quickMicGain.value = String(state.analyzer.micGainDb);
+      if (dom.quickMicGainVal) dom.quickMicGainVal.textContent = label;
       saveStateToStorage();
     };
     if (dom.setMicGain) {
       dom.setMicGain.addEventListener('input', (e) => handleMicGain(Number(e.target.value)));
       bindRotatedFader(dom.setMicGain, handleMicGain);
     }
+    if (dom.quickMicGain) {
+      dom.quickMicGain.addEventListener('input', (e) => handleMicGain(Number(e.target.value)));
+      bindRotatedFader(dom.quickMicGain, handleMicGain);
+    }
 
     const handleNoiseGate = (val) => {
       if (typeof val !== 'number' || !Number.isFinite(val)) return;
       state.analyzer.noiseGateDb = Math.max(-64, Math.min(-16, Math.round(val / 2) * 2));
       if (analyzerEngine) analyzerEngine.updateSettings({ noiseGateDb: state.analyzer.noiseGateDb });
-      if (dom.setNoiseGateVal) dom.setNoiseGateVal.textContent = `${state.analyzer.noiseGateDb} dB`;
+      const label = `${state.analyzer.noiseGateDb} dB`;
+      if (dom.setNoiseGate) dom.setNoiseGate.value = String(state.analyzer.noiseGateDb);
+      if (dom.setNoiseGateVal) dom.setNoiseGateVal.textContent = label;
+      if (dom.quickNoiseGate) dom.quickNoiseGate.value = String(state.analyzer.noiseGateDb);
+      if (dom.quickNoiseGateVal) dom.quickNoiseGateVal.textContent = label;
       saveStateToStorage();
     };
     if (dom.setNoiseGate) {
       dom.setNoiseGate.addEventListener('input', (e) => handleNoiseGate(Number(e.target.value)));
       bindRotatedFader(dom.setNoiseGate, handleNoiseGate);
+    }
+    if (dom.quickNoiseGate) {
+      dom.quickNoiseGate.addEventListener('input', (e) => handleNoiseGate(Number(e.target.value)));
+      bindRotatedFader(dom.quickNoiseGate, handleNoiseGate);
     }
 
     const handleAnalyzerSmooth = (val) => {
@@ -2223,6 +2493,10 @@
     dom.btnSettingsReset.addEventListener('click', () => {
       state.dom7Mode = DEFAULT_DOM7_MODE;
       state.keyLabelMode = 'c_only';
+      state.glissandoEnabled = true;
+      if (keyboardUI && typeof keyboardUI.setGlissandoEnabled === 'function') {
+        keyboardUI.setGlissandoEnabled(true);
+      }
       state.keyWidthScale = DEFAULT_KEY_WIDTH_SCALE;
       state.analyzer.micGainDb = 0;
       state.analyzer.noiseGateDb = -36;
@@ -2249,6 +2523,10 @@
       if (e.code !== 'Escape') return;
       if (dom.settingsModal && !dom.settingsModal.hidden) {
         toggleSettingsModal(false);
+        return;
+      }
+      if (hasOpenPopover()) {
+        closeAllPopovers();
         return;
       }
       clearAllNotes();

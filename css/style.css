@@ -82,6 +82,7 @@ body {
 }
 
 .instrument-unit {
+  position: relative;
   background: linear-gradient(180deg, #242429 0%, var(--chassis-bg) 100%);
   border: 1px solid #393940;
   border-radius: 8px;
@@ -1184,6 +1185,229 @@ body {
   padding: 10px 14px;
   background: #18181b;
   border-bottom: 1px solid var(--hairline);
+}
+
+.settings-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 4px 10px 0;
+  background: #161619;
+  border-bottom: 1px solid var(--hairline);
+  flex-shrink: 0;
+}
+
+.settings-tab {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-label);
+  font-family: var(--ui-font);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 7px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.settings-tab.is-active {
+  color: var(--lcd-amber);
+  border-bottom-color: var(--lcd-amber);
+}
+
+.settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-pane[hidden] {
+  display: none !important;
+}
+
+/* タップでクイック調整ポップオーバーを開く数値ボタン */
+.stepper-value-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  font-family: var(--mono-font);
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+
+.stepper-value-btn:hover,
+.stepper-value-btn[aria-expanded="true"] {
+  border-color: var(--lcd-amber);
+  color: #fde68a;
+}
+
+/* サブバー楽器選択カスタムボタン・感度調整ボタン */
+.subbar-select-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 58px;
+  justify-content: space-between;
+}
+
+.subbar-select-btn .caret {
+  font-size: 0.58rem;
+  opacity: 0.75;
+}
+
+.subbar-tune-btn.is-open,
+.subbar-select-btn.is-open {
+  background: #2f2818;
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+/* 分析ステージ内ポップオーバー（90度回転時も筐体と一緒に回転して正しく表示） */
+.stage-popover {
+  position: absolute;
+  top: 34px;
+  left: 10px;
+  z-index: 40;
+  max-height: calc(100% - 42px);
+  overflow-y: auto;
+  background: rgba(24, 24, 28, 0.96);
+  border: 1px solid #3f3f46;
+  border-radius: 6px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  padding: 8px 10px;
+}
+
+.stage-popover[hidden],
+.quick-popover[hidden] {
+  display: none !important;
+}
+
+.instrument-popover {
+  width: min(260px, calc(100% - 20px));
+}
+
+.instrument-option-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.instrument-option-btn {
+  height: 28px;
+  justify-content: center;
+  font-size: 0.72rem;
+}
+
+.instrument-option-btn.is-selected {
+  background: #1c3324;
+  border-color: #22c55e;
+  color: #4ade80;
+}
+
+.mic-tune-popover {
+  width: min(300px, calc(100% - 20px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 筐体内クイック調整ポップオーバー（基準ピッチ・BPM） */
+.quick-popover {
+  position: absolute;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  width: min(320px, calc(100% - 20px));
+  max-height: calc(100% - 56px);
+  overflow-y: auto;
+  background: rgba(24, 24, 28, 0.97);
+  border: 1px solid #3f3f46;
+  border-radius: 6px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.78);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.popover-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--lcd-amber);
+  letter-spacing: 0.04em;
+}
+
+.popover-close-btn {
+  height: 22px;
+  min-width: 24px;
+  padding: 0 6px;
+}
+
+.popover-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.popover-preset-btn {
+  flex: 1 0 40px;
+  height: 26px;
+  font-size: 0.7rem;
+}
+
+.popover-preset-btn.is-selected {
+  background: #2f2818;
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+.popover-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.popover-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-label);
+  min-width: 2.6rem;
+  white-space: nowrap;
+}
+
+.popover-slider-row input[type="range"] {
+  flex: 1;
+  min-width: 80px;
+  height: 22px;
+  background: transparent;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.quick-number-input {
+  width: 60px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #3f3f46;
+  border-radius: 4px;
+  background: var(--panel-recess);
+  color: var(--lcd-text);
+  font-family: var(--mono-font);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .settings-title {

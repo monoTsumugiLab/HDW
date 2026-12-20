@@ -143,6 +143,23 @@
           eqArr(afterMouseDown, [52]) && eqArr(afterMouseUp, []),
           JSON.stringify({ afterMouseDown, afterMouseUp })
         );
+
+        // 6. グリッサンド OFF 時は指スライドで音が切り替わらないこと
+        ui.setGlissandoEnabled(false);
+        const tSlideStart = { identifier: 5, target: elE, clientX: pE.x, clientY: pE.y };
+        const tSlideMove = { identifier: 5, target: elF, clientX: pF.x, clientY: pF.y };
+        kbEl.dispatchEvent(makeTouchEvent('touchstart', [tSlideStart], [tSlideStart]));
+        kbEl.dispatchEvent(makeTouchEvent('touchmove', [tSlideMove], [tSlideMove]));
+        const afterSlideOff = sorted(pressed);
+        ui.setGlissandoEnabled(true);
+        kbEl.dispatchEvent(makeTouchEvent('touchmove', [tSlideMove], [tSlideMove]));
+        const afterSlideOn = sorted(pressed);
+        kbEl.dispatchEvent(makeTouchEvent('touchend', [tSlideMove], []));
+        assert(
+          'グリッサンド OFF でスライド誤爆抑止 / ON で復帰',
+          eqArr(afterSlideOff, [52]) && eqArr(afterSlideOn, [53]) && pressed.size === 0,
+          JSON.stringify({ afterSlideOff, afterSlideOn, finalSize: pressed.size })
+        );
       } catch (err) {
         fail += 1;
         lines.push(`FAIL 例外 ${err && err.stack ? err.stack : err.message}`);
