@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>keyboardUI.js マルチタッチ同時押しテスト</title>
+  <style>
+    #kb { position: relative; width: 420px; height: 120px; display: flex; }
+    .key.white-key { flex: 1; height: 100%; border: 0; padding: 0; }
+    .key.black-key { position: absolute; top: 0; height: 60%; transform: translateX(-50%); }
+  </style>
+  <script src="../js/keyboardUI.js"></script>
+</head>
+<body>
+  <div id="kb"></div>
+  <pre id="result">RUNNING</pre>
+  <script>
+    (function () {
+      'use strict';
+
+      const lines = [];
+      let pass = 0;
+      let fail = 0;
+
+      function assert(name, cond, detail) {
+        if (cond) {
+          pass += 1;
+          lines.push(`PASS ${name}`);
+        } else {
+          fail += 1;
+          lines.push(`FAIL ${name} (${detail})`);
+        }
+      }
+
+      function keyCenter(el) {
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.75 };
+      }
+
+      function makeTouchEvent(type, changedTouches, touches) {
+        const ev = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'changedTouches', { value: changedTouches });
+        Object.defineProperty(ev, 'touches', { value: touches });
+        return ev;
+      }
+
+      function sorted(set) {
+        return Array.from(set).sort((a, b) => a - b);
+      }
+
+      function eqArr(a, b) {
+        return a.length === b.length && a.every((v, i) => v === b[i]);
+      }
+
+      try {
+        const kbEl = document.getElementById('kb');
+        const pressed = new Set();
+        const ui = new HD.KeyboardUI(kbEl, {
+          startMidi: 48, // C3
+          octaves: 1,
+          onKeyDown: (m) => pressed.add(m),
+          onKeyUp: (m) => pressed.delete(m)
+        });
+        // タッチ対応端末としてネイティブ Touch Events モードを有効化して検証
+        ui.useTouchEvents = true;
+
+        const elC = ui.keyElements.get(48);
+        const elE = ui.keyElements.get(52);
+        const elF = ui.keyElements.get(53);
+        const elG = ui.keyElements.get(55);
+        const pC = keyCenter(elC);
+        const pE = keyCenter(elE);
+        const pF = keyCenter(elF);
+        const pG = keyCenter(elG);
+
+        const t1 = { identifier: 1, target: elC, clientX: pC.x, clientY: pC.y };
+        const t2 = { identifier: 2, target: elE, clientX: pE.x, clientY: pE.y };
+        const t3 = { identifier: 3, target: elG, clientX: pG.x, clientY: pG.y };
+
+        // 1. 3本指同時和音 (C3, E3, G3)
+        kbEl.dispatchEvent(makeTouchEvent('touchstart', [t1, t2, t3], [t1, t2, t3]));
+        const afterChord = sorted(pressed);
+        assert(
+          '3本指同時押しで全3音維持 (C3/E3/G3)',
+          eqArr(afterChord, [48, 52, 55]),
+          JSON.stringify(afterChord)
+        );
+
+        // 2. タッチモード中は pointercancel(touch) で和音が解除されないこと
+        const pDown = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 99, pointerType: 'touch', clientX: pC.x, clientY: pC.y });
+        const pCancel = new PointerEvent('pointercancel', { bubbles: true, cancelable: true, pointerId: 99, pointerType: 'touch' });
+        elC.dispatchEvent(pDown);
+        window.dispatchEvent(pCancel);
+        const afterPtrCancel = sorted(pressed);
+        assert(
+          'タッチ時の pointercancel で和音が誤解除されない',
+          eqArr(afterPtrCancel, [48, 52, 55]),
+          JSON.stringify(afterPtrCancel)
+        );
+
+        // 3. 1本だけ滑らせてグリッサンド (E3 -> F3、他2音維持)
+        const t2Move = { identifier: 2, target: elF, clientX: pF.x, clientY: pF.y };
+        kbEl.dispatchEvent(makeTouchEvent('touchmove', [t2Move], [t1, t2Move, t3]));
+        const afterMove = sorted(pressed);
+        assert(
+          '指1本のみ移動でグリッサンド追従 (C3/F3/G3)',
+          eqArr(afterMove, [48, 53, 55]),
+          JSON.stringify(afterMove)
+        );
+
+        // 4. 部分リリース & 照合解放
+        kbEl.dispatchEvent(makeTouchEvent('touchend', [t1], [t2Move, t3]));
+        const afterPartial = sorted(pressed);
+        kbEl.dispatchEvent(makeTouchEvent('touchend', [t2Move], []));
+        const afterReconcile = sorted(pressed);
+        assert(
+          '部分リリースと e.touches 照合解放 (F3/G3 -> 全解除)',
+          eqArr(afterPartial, [53, 55]) && eqArr(afterReconcile, []),
+          JSON.stringify({ afterPartial, afterReconcile })
+        );
+
+        // 5. マウス Pointer Events が引き続き正常動作すること
+        const mDown = new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 10,
+          pointerType: 'mouse',
+          button: 0,
+          clientX: pE.x,
+          clientY: pE.y
+        });
+        const mUp = new PointerEvent('pointerup', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 10,
+          pointerType: 'mouse'
+        });
+        elE.dispatchEvent(mDown);
+        const afterMouseDown = sorted(pressed);
+        window.dispatchEvent(mUp);
+        const afterMouseUp = sorted(pressed);
+        assert(
+          'マウス押下・解放が正常動作 (E3)',
+          eqArr(afterMouseDown, [52]) && eqArr(afterMouseUp, []),
+          JSON.stringify({ afterMouseDown, afterMouseUp })
+        );
+      } catch (err) {
+        fail += 1;
+        lines.push(`FAIL 例外 ${err && err.stack ? err.stack : err.message}`);
+      }
+
+      lines.push(`SUMMARY pass=${pass} fail=${fail}`);
+      document.getElementById('result').textContent = lines.join('\n');
+    })();
+  </script>
+</body>
+</html>

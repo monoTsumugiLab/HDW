@@ -57,7 +57,8 @@ jobs:
             const suites = [
               'tests/temperament.test.html',
               'tests/metronome.test.html',
-              'tests/analyzer.test.html'
+              'tests/analyzer.test.html',
+              'tests/keyboard.test.html'
             ];
 
             let hasError = false;

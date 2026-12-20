@@ -71,10 +71,15 @@
 
       // MIDI番号 -> 鍵盤DOM要素のマップ
       this.keyElements = new Map();
-      // 現在押下中のポインターID -> MIDI番号
+      // 現在押下中のポインターID -> MIDI番号（マウス／ペン入力）
       this.activePointers = new Map();
+      // 現在押下中のタッチ識別子 -> MIDI番号（スマホ・タブレット複数指同時押し用）
+      this.activeTouches = new Map();
       // 現在押下中の物理キーボードコード -> MIDI番号
       this.activePhysicalKeys = new Map();
+      // タッチ対応端末ではタッチ入力をネイティブ Touch Events で一元管理し pointercancel 誤解除を防ぐ
+      this.useTouchEvents =
+        'ontouchstart' in global || Boolean(global.navigator && global.navigator.maxTouchPoints > 0);
       // モーダル表示中などに物理キー入力を一時抑止するフラグ
       this.inputEnabled = true;
 
@@ -223,6 +228,7 @@
     releaseAllInputs() {
       const pressedBefore = this._collectPressedMidis();
       this.activePointers.clear();
+      this.activeTouches.clear();
       this.activePhysicalKeys.clear();
       pressedBefore.forEach((midi) => this.onKeyUp(midi));
     }
@@ -234,6 +240,7 @@
     _collectPressedMidis() {
       const set = new Set();
       this.activePointers.forEach((midi) => set.add(midi));
+      this.activeTouches.forEach((midi) => set.add(midi));
       this.activePhysicalKeys.forEach((midi) => set.add(midi));
       return set;
     }
@@ -271,10 +278,29 @@
       for (const m of this.activePointers.values()) {
         if (m === midi) return true;
       }
+      for (const m of this.activeTouches.values()) {
+        if (m === midi) return true;
+      }
       for (const m of this.activePhysicalKeys.values()) {
         if (m === midi) return true;
       }
       return false;
+    }
+
+    /**
+     * イベント対象要素から鍵盤MIDIを判定し、取得できない場合のみ座標から検索する
+     * @param {EventTarget|null} target
+     * @param {number} clientX
+     * @param {number} clientY
+     * @returns {number|null}
+     */
+    _findMidiFromTargetOrPoint(target, clientX, clientY) {
+      const directKeyEl = target && target.closest ? target.closest('.key') : null;
+      if (directKeyEl && this.container.contains(directKeyEl)) {
+        const parsed = Number(directKeyEl.dataset.midi);
+        if (Number.isFinite(parsed)) return parsed;
+      }
+      return this._findMidiAtPoint(clientX, clientY);
     }
 
     /**
@@ -297,26 +323,21 @@
      * Pointer Events と物理キーボードイベントを登録する
      */
     _bindEvents() {
-      // マルチタッチ・マウス操作（ポインター単位で個別追跡）
+      // マウス・ペン操作（タッチ端末では Touch Events 側で一元管理し pointercancel 誤解除を回避）
       this.container.addEventListener('pointerdown', (e) => {
+        if (this.useTouchEvents && e.pointerType === 'touch') return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
 
-        // まず直接押下された要素から鍵盤を判定し、取れない場合のみ座標から検索する
-        const directKeyEl = e.target && e.target.closest ? e.target.closest('.key') : null;
-        let midi = null;
-        if (directKeyEl && this.container.contains(directKeyEl)) {
-          const parsed = Number(directKeyEl.dataset.midi);
-          midi = Number.isFinite(parsed) ? parsed : null;
-        } else {
-          midi = this._findMidiAtPoint(e.clientX, e.clientY);
-        }
+        const midi = this._findMidiFromTargetOrPoint(e.target, e.clientX, e.clientY);
         if (midi === null) return;
 
-        try {
-          this.container.setPointerCapture(e.pointerId);
-        } catch (_) {
-          // 一部環境で失敗しても動作を継続する
+        if (e.pointerType !== 'touch') {
+          try {
+            this.container.setPointerCapture(e.pointerId);
+          } catch (_) {
+            // 一部環境で失敗しても動作を継続する
+          }
         }
 
         this._pressMidi(midi, () => {
@@ -326,6 +347,7 @@
 
       // 指・マウスを押したまま横に滑らせるグリッサンド操作に対応
       this.container.addEventListener('pointermove', (e) => {
+        if (this.useTouchEvents && e.pointerType === 'touch') return;
         if (!this.activePointers.has(e.pointerId)) return;
 
         // マウスボタンが離されていた場合（画面外で離した場合の取りこぼし対策）は即座に解放する
@@ -353,6 +375,7 @@
       });
 
       const handlePointerEnd = (e) => {
+        if (this.useTouchEvents && e.pointerType === 'touch') return;
         if (!this.activePointers.has(e.pointerId)) return;
         const midi = this.activePointers.get(e.pointerId);
         this._releaseMidi(midi, () => {
@@ -366,9 +389,88 @@
 
       // コンテキストメニュー（スマホ長押しメニュー等）を抑止
       this.container.addEventListener('contextmenu', (e) => e.preventDefault());
-      // iOS/iPadOS Safari では pointerdown の preventDefault のみでは長押し選択・拡大鏡が残るため touchstart/touchmove でも抑止する
-      this.container.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-      this.container.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+      // スマホ・タブレット複数指同時押し（ネイティブ Touch Events）
+      this.container.addEventListener(
+        'touchstart',
+        (e) => {
+          e.preventDefault();
+          const changed = e.changedTouches || [];
+          for (let i = 0; i < changed.length; i += 1) {
+            const touch = changed[i];
+            const midi = this._findMidiFromTargetOrPoint(
+              touch.target,
+              touch.clientX,
+              touch.clientY
+            );
+            if (midi === null) continue;
+            this._pressMidi(midi, () => {
+              this.activeTouches.set(touch.identifier, midi);
+            });
+          }
+        },
+        { passive: false }
+      );
+
+      this.container.addEventListener(
+        'touchmove',
+        (e) => {
+          e.preventDefault();
+          const changed = e.changedTouches || [];
+          for (let i = 0; i < changed.length; i += 1) {
+            const touch = changed[i];
+            if (!this.activeTouches.has(touch.identifier)) continue;
+            const prevMidi = this.activeTouches.get(touch.identifier);
+            const nextMidi = this._findMidiAtPoint(touch.clientX, touch.clientY);
+            if (prevMidi === nextMidi) continue;
+
+            this._releaseMidi(prevMidi, () => {
+              this.activeTouches.delete(touch.identifier);
+            });
+            if (nextMidi !== null) {
+              this._pressMidi(nextMidi, () => {
+                this.activeTouches.set(touch.identifier, nextMidi);
+              });
+            }
+          }
+        },
+        { passive: false }
+      );
+
+      const handleTouchEnd = (e) => {
+        e.preventDefault();
+        const changed = e.changedTouches || [];
+        for (let i = 0; i < changed.length; i += 1) {
+          const touch = changed[i];
+          if (!this.activeTouches.has(touch.identifier)) continue;
+          const midi = this.activeTouches.get(touch.identifier);
+          this._releaseMidi(midi, () => {
+            this.activeTouches.delete(touch.identifier);
+          });
+        }
+        // OS側で取りこぼされたタッチ識別子が残っていれば e.touches と照合して安全に解放する
+        if (e.touches) {
+          const remainingIds = new Set();
+          for (let i = 0; i < e.touches.length; i += 1) {
+            remainingIds.add(e.touches[i].identifier);
+          }
+          Array.from(this.activeTouches.entries()).forEach(([id, midi]) => {
+            if (!remainingIds.has(id)) {
+              this._releaseMidi(midi, () => {
+                this.activeTouches.delete(id);
+              });
+            }
+          });
+        }
+      };
+
+      this.container.addEventListener('touchend', handleTouchEnd, { passive: false });
+      this.container.addEventListener('touchcancel', handleTouchEnd, { passive: false });
+
+      // iOS/iPadOS Safari の2本指ピンチズームジェスチャーが和音押下を奪うのを抑止
+      ['gesturestart', 'gesturechange', 'gestureend'].forEach((evtName) => {
+        this.container.addEventListener(evtName, (e) => e.preventDefault(), { passive: false });
+      });
 
       // PC物理キーボード入力（日本語IMEオン時はProcessキーになるため警告を出して安全に無視する）
       window.addEventListener('keydown', (e) => {

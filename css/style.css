@@ -1009,6 +1009,9 @@ body {
   padding: 0 10px 10px;
   display: flex;
   flex-direction: column;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
 }
 
 .keybed-scroll {
@@ -1021,6 +1024,9 @@ body {
   flex-direction: column;
   scrollbar-width: thin;
   scrollbar-color: #3f3f46 #121215;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
 }
 
 .keyboard-stage {
@@ -1030,6 +1036,9 @@ body {
   display: flex;
   flex-direction: column;
   margin: 0 auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
 }
 
 /* 実機ピアノ・キーボード上端の深紅フェルトライン */
@@ -1052,6 +1061,8 @@ body {
   align-items: stretch;
   gap: 0;
   touch-action: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
   overflow: hidden;
@@ -1080,6 +1091,8 @@ body {
   padding-bottom: 9px;
   cursor: pointer;
   z-index: 1;
+  touch-action: none;
+  -webkit-touch-callout: none;
   transition: transform 0.04s ease, background 0.06s ease;
 }
 
@@ -1115,6 +1128,8 @@ body {
   justify-content: flex-end;
   align-items: center;
   padding-bottom: 8px;
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 
 .key.black-key .key-shortcut {
@@ -2269,6 +2284,12 @@ body {
 
 /* タッチ端末（スマホ・タブレット）ではPCキーヒントとキーガイド・キー付設定を隠す */
 @media (pointer: coarse) {
+  html,
+  body {
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+
   .keyboard-hint:not(.is-warning),
   .key-shortcut,
   #btn-label-shortcut {
