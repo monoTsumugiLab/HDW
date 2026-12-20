@@ -185,21 +185,30 @@
   let wakeLockPending = false;
 
   /**
-   * メトロノーム再生中またはHOLD持続音がある間だけ画面スリープを防止する（非対応環境では何もしない）
+   * 画面スリープ防止（Wake Lock）を維持すべき稼働状態かを判定する
+   * @returns {boolean}
+   */
+  function shouldKeepScreenAwake() {
+    const recSt =
+      analyzerEngine && typeof analyzerEngine.getRecordingStatus === 'function'
+        ? analyzerEngine.getRecordingStatus()
+        : { isRecording: false, isPlaying: false };
+    return (
+      state.metro.isPlaying ||
+      state.heldNotes.size > 0 ||
+      Boolean(analyzerEngine && analyzerEngine.micActive) ||
+      Boolean(recSt.isRecording || recSt.isPlaying)
+    );
+  }
+
+  /**
+   * 再生・持続音・マイク入力・録音再生のいずれかが稼働中の間だけ画面スリープを防止する（非対応環境では何もしない）
    */
   function syncWakeLock() {
     const wakeLockApi = global.navigator && global.navigator.wakeLock;
     if (!wakeLockApi || typeof wakeLockApi.request !== 'function') return;
 
-    const recSt =
-      analyzerEngine && typeof analyzerEngine.getRecordingStatus === 'function'
-        ? analyzerEngine.getRecordingStatus()
-        : { isRecording: false, isPlaying: false };
-    const shouldLock =
-      state.metro.isPlaying ||
-      state.heldNotes.size > 0 ||
-      Boolean(analyzerEngine && analyzerEngine.micActive) ||
-      Boolean(recSt.isRecording || recSt.isPlaying);
+    const shouldLock = shouldKeepScreenAwake();
 
     if (shouldLock) {
       if (wakeLockSentinel || wakeLockPending || document.visibilityState !== 'visible') return;
@@ -213,7 +222,7 @@
             if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
           });
           // 取得中に条件が外れた場合は即解放する
-          if (!(state.metro.isPlaying || state.heldNotes.size > 0)) {
+          if (!shouldKeepScreenAwake()) {
             syncWakeLock();
           }
         })
@@ -2473,7 +2482,20 @@
     return getSettings();
   }
 
-  document.addEventListener('DOMContentLoaded', init);
+  /**
+   * HTTP/HTTPS 環境でのみ Service Worker を登録する（file:/// 直開き時はエラーを出さずスキップ）
+   */
+  function registerServiceWorker() {
+    const protocol = global.location && global.location.protocol;
+    if (protocol !== 'https:' && protocol !== 'http:') return;
+    if (!global.navigator || !('serviceWorker' in global.navigator)) return;
+    global.navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    init();
+    registerServiceWorker();
+  });
 
   HD.App = {
     state,

@@ -1,0 +1,125 @@
+name: CI Test Suite
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright Chromium in temp directory
+        run: |
+          mkdir -p /tmp/pw
+          npm --prefix /tmp/pw install --no-save playwright
+          /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Validate manifest.json, icons, and run browser tests
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          sleep 1
+
+          NODE_PATH=/tmp/pw/node_modules node - <<'EOF'
+          const fs = require('fs');
+          const path = require('path');
+          const { chromium } = require('playwright');
+
+          (async () => {
+            // 1. manifest.json とアイコン実在確認
+            const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+            if (!Array.isArray(manifest.icons) || manifest.icons.length === 0) {
+              throw new Error('manifest.json に icons が定義されていません');
+            }
+            for (const icon of manifest.icons) {
+              const iconPath = path.resolve(icon.src);
+              if (!fs.existsSync(iconPath) || fs.statSync(iconPath).size === 0) {
+                throw new Error(`アイコンファイルが見つかりません: ${icon.src}`);
+              }
+            }
+            console.log(`PASS manifest.json (${manifest.icons.length} icons verified)`);
+
+            const browser = await chromium.launch();
+            const context = await browser.newContext();
+            const suites = [
+              'tests/temperament.test.html',
+              'tests/metronome.test.html',
+              'tests/analyzer.test.html'
+            ];
+
+            let hasError = false;
+            try {
+              for (const suite of suites) {
+                const page = await context.newPage();
+                const pageErrors = [];
+                page.on('pageerror', (err) => pageErrors.push(err.message));
+
+                await page.goto(`http://127.0.0.1:8765/${suite}`, { waitUntil: 'domcontentloaded' });
+                await page.waitForFunction(
+                  () => /SUMMARY pass=\d+ fail=\d+/.test((document.getElementById('result') || {}).textContent || ''),
+                  { timeout: 20000 }
+                );
+                const text = await page.locator('#result').textContent();
+                console.log(`\n=== ${suite} ===\n${text.trim()}`);
+
+                const m = text.match(/SUMMARY pass=(\d+) fail=(\d+)/);
+                const passCount = m ? Number(m[1]) : 0;
+                const failCount = m ? Number(m[2]) : 1;
+                if (passCount <= 0 || failCount > 0 || pageErrors.length > 0) {
+                  hasError = true;
+                  if (pageErrors.length > 0) {
+                    console.error(`PAGE_ERRORS (${suite}):`, pageErrors);
+                  }
+                }
+                await page.close();
+              }
+
+              // 2. index.html と Service Worker 登録スモーク確認
+              const appPage = await context.newPage();
+              const appErrors = [];
+              appPage.on('pageerror', (err) => appErrors.push(err.message));
+              const res = await appPage.goto('http://127.0.0.1:8765/index.html', { waitUntil: 'networkidle' });
+              if (!res || res.status() !== 200) {
+                throw new Error(`index.html HTTP status error: ${res && res.status()}`);
+              }
+              const swRes = await appPage.request.get('http://127.0.0.1:8765/sw.js');
+              if (!swRes.ok()) {
+                throw new Error(`sw.js HTTP status error: ${swRes.status()}`);
+              }
+              const manifestRes = await appPage.request.get('http://127.0.0.1:8765/manifest.json');
+              if (!manifestRes.ok()) {
+                throw new Error(`manifest.json HTTP status error: ${manifestRes.status()}`);
+              }
+              const swRegistered = await appPage.evaluate(async () => {
+                if (!('serviceWorker' in navigator)) return false;
+                const reg = await navigator.serviceWorker.ready;
+                return Boolean(reg && reg.active);
+              });
+              console.log(`\n=== index.html & PWA ===\nswRegistered=${swRegistered} pageErrors=${appErrors.length}`);
+              if (!swRegistered || appErrors.length > 0) {
+                hasError = true;
+                if (appErrors.length > 0) console.error('APP_ERRORS:', appErrors);
+              }
+              await appPage.close();
+            } finally {
+              await browser.close();
+            }
+
+            if (hasError) {
+              process.exit(1);
+            }
+          })();
+          EOF
