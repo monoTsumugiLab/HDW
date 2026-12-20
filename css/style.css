@@ -1079,7 +1079,8 @@ body {
   align-self: stretch;
   height: 100%;
   min-height: 0;
-  background: linear-gradient(180deg, #f1efe9 0%, #faf8f3 14%, #f4f1ea 86%, #e5e0d4 100%);
+  background-color: #f4f1ea;
+  background-image: linear-gradient(180deg, #f1efe9 0%, #faf8f3 14%, #f4f1ea 86%, #e5e0d4 100%);
   border: 0;
   border-right: 1px solid #b5afa2;
   border-bottom: 5px solid #c4beb0;
@@ -1093,7 +1094,17 @@ body {
   z-index: 1;
   touch-action: none;
   -webkit-touch-callout: none;
-  transition: transform 0.04s ease, background 0.06s ease;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  transition: transform 0.04s ease;
+}
+
+.key.white-key:active,
+.key.white-key:focus,
+.key.black-key:active,
+.key.black-key:focus {
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .key.white-key:last-of-type {
@@ -1285,7 +1296,8 @@ body {
   top: 0;
   height: 61%;
   transform: translateX(-50%);
-  background: linear-gradient(180deg, #27272b 0%, #19191c 74%, #2d2d33 100%);
+  background-color: #19191c;
+  background-image: linear-gradient(180deg, #27272b 0%, #19191c 74%, #2d2d33 100%);
   border: 0;
   border-left: 2px solid #323238;
   border-right: 2px solid #09090b;
@@ -1294,12 +1306,15 @@ body {
   box-shadow: 0 4px 7px rgba(0, 0, 0, 0.65);
   cursor: pointer;
   z-index: 3;
-  transition: transform 0.04s ease, background 0.06s ease;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  transition: transform 0.04s ease;
 }
 
 /* 打鍵中（アクティブ）状態：自然な沈み込み＋アンバーインジケータ */
 .key.white-key.is-active {
-  background: linear-gradient(180deg, #e7e2d6 0%, #f1ede4 22%, #ebe5d8 100%);
+  background-color: #ebe5d8;
+  background-image: linear-gradient(180deg, #e7e2d6 0%, #f1ede4 22%, #ebe5d8 100%);
   border-bottom-width: 2px;
   transform: translateY(2px);
 }
@@ -1340,7 +1355,8 @@ body {
 
 /* HOLD保持中状態（押下中でないもの）：オレンジレッドのマーカー */
 .key.white-key.is-held:not(.is-active) {
-  background: linear-gradient(180deg, #f3ede0 0%, #f5efe2 100%);
+  background-color: #f4eee1;
+  background-image: linear-gradient(180deg, #f3ede0 0%, #f5efe2 100%);
   border-bottom-color: #d97706;
 }
 

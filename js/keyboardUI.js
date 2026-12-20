@@ -325,7 +325,10 @@
     _bindEvents() {
       // マウス・ペン操作（タッチ端末では Touch Events 側で一元管理し pointercancel 誤解除を回避）
       this.container.addEventListener('pointerdown', (e) => {
-        if (this.useTouchEvents && e.pointerType === 'touch') return;
+        if (this.useTouchEvents && e.pointerType === 'touch') {
+          e.preventDefault();
+          return;
+        }
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
 
