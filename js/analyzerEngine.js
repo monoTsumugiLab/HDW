@@ -102,7 +102,7 @@
     for (let k = 1; k <= maxOrder; k += 1) {
       const a = Math.max(1e-4, (amps[k] || 0.001) / maxAmp);
       const db = 20 * Math.log10(a);
-      levels.push(clamp((db + 48) / 48, 0.02, 1, 0.02));
+      levels.push(clamp(harmonicDbToDisplayLevel(db), 0.02, 1, 0.02));
     }
     return levels;
   }
@@ -300,6 +300,18 @@
     return Math.min(12, Math.max(0, -20 * Math.log10(Math.max(mag, 1e-6))));
   }
 
+  /**
+   * 基準ピークからの相対dBを視認性とダイナミクスを両立する0..1表示スケールへ変換する
+   * 振幅の0.55乗圧縮により、-12dBが約47%・-24dBが約22%となり高次倍音の過大膨張を防ぐ
+   * @param {number} diffFromMaxDb
+   * @returns {number}
+   */
+  function harmonicDbToDisplayLevel(diffFromMaxDb) {
+    if (!Number.isFinite(diffFromMaxDb) || diffFromMaxDb <= -48) return 0;
+    const linAmp = Math.pow(10, Math.min(0, diffFromMaxDb) / 20);
+    return clamp(Math.pow(linAmp, 0.55), 0, 1, 0);
+  }
+
   // YIN解析用スクラッチバッファ（毎フレームのGC回避のため必要長以上を確保して使い回す）
   const yinScratch = {
     dec: new Float32Array(0),
@@ -331,7 +343,7 @@
     const noiseGateDb = clamp(options.noiseGateDb, -90, -10, -36);
 
     if (!samples || samples.length < 512 || !Number.isFinite(sampleRate) || sampleRate <= 0) {
-      return { freq: null, clarity: 0, rmsDb: -100 };
+      return { freq: null, clarity: 0, rmsDb: -100, peakAmp: 0 };
     }
 
     // 最新ウィンドウ（最大4096サンプル）を切り出してレイテンシと計算量を最適化
@@ -340,8 +352,11 @@
 
     let sumSq = 0;
     let mean = 0;
+    let peakAmp = 0;
     for (let i = 0; i < winLen; i += 1) {
       const s = samples[offset + i];
+      const absS = Math.abs(s);
+      if (absS > peakAmp) peakAmp = absS;
       mean += s;
       sumSq += s * s;
     }
@@ -352,7 +367,7 @@
     const rmsDb = 20 * Math.log10(Math.max(rms, 1e-7));
 
     if (rmsDb < noiseGateDb || rms < 1e-5) {
-      return { freq: null, clarity: 0, rmsDb };
+      return { freq: null, clarity: 0, rmsDb, peakAmp };
     }
 
     // 段階1：2倍間引き（移動平均LPF兼用）の最新側サンプルを使って高速CMNDF粗探索
@@ -367,7 +382,7 @@
     const tauMin2 = Math.max(2, Math.floor(sr2 / (maxFreq * 1.25)));
     const tauMax2 = Math.min(n2 - w2 - 1, Math.ceil(sr2 / (minFreq * 0.9)));
     if (tauMax2 <= tauMin2 + 2) {
-      return { freq: null, clarity: 0, rmsDb };
+      return { freq: null, clarity: 0, rmsDb, peakAmp };
     }
 
     const s2 = Math.max(0, n2 - w2 - 1 - tauMax2);
@@ -409,7 +424,7 @@
       if (minCmndf <= 0.20) {
         tauCoarse = minTau;
       } else {
-        return { freq: null, clarity: Math.max(0, 1 - minCmndf), rmsDb };
+        return { freq: null, clarity: Math.max(0, 1 - minCmndf), rmsDb, peakAmp };
       }
     }
 
@@ -420,7 +435,7 @@
     const hi = Math.min(winLen - wFull - 1, tauCenter + 6);
     if (hi <= lo + 1) {
       const approxFreq = sr2 / tauCoarse;
-      return { freq: approxFreq, clarity: clamp(1 - minCmndf, 0, 1, 0), rmsDb };
+      return { freq: approxFreq, clarity: clamp(1 - minCmndf, 0, 1, 0), rmsDb, peakAmp };
     }
 
     const sFull = Math.max(0, winLen - wFull - 1 - hi);
@@ -459,7 +474,7 @@
 
     const freq = tauRefined > 0 ? sampleRate / tauRefined : null;
     if (!freq || !Number.isFinite(freq) || freq < minFreq * 0.9 || freq > maxFreq * 1.05) {
-      return { freq: null, clarity: 0, rmsDb };
+      return { freq: null, clarity: 0, rmsDb, peakAmp };
     }
 
     // 粗探索CMNDFと精細正規化誤差の双方から明瞭度を算出し、非周期雑音を厳格に除外する
@@ -468,14 +483,16 @@
       return {
         freq: null,
         clarity: refinedClarity,
-        rmsDb
+        rmsDb,
+        peakAmp
       };
     }
 
     return {
       freq,
       clarity: refinedClarity,
-      rmsDb
+      rmsDb,
+      peakAmp
     };
   }
 
@@ -605,8 +622,8 @@
         h.relToFundDb = h.db - h1Db;
         const diffFromMax = h.db - maxPeakDb;
         h.linAmp = Math.pow(10, diffFromMax / 20);
-        // 対数表示（-48dB〜0dBレンジ）と線形振幅を折衷し、高次倍音も視認しやすくする
-        h.relLevel = clamp((diffFromMax + 48) / 48, 0, 1, 0);
+        // 振幅の0.55乗カーブで表示し、弱い高次倍音が過大に膨らむのを防ぐ
+        h.relLevel = harmonicDbToDisplayLevel(diffFromMax);
       }
     }
 
@@ -1056,7 +1073,7 @@
       this.onStateChange = options.onStateChange || function () {};
 
       this.settings = {
-        micGainDb: clamp(options.micGainDb, -18, 18, DEFAULT_ANALYZER_SETTINGS.micGainDb),
+        micGainDb: clamp(options.micGainDb, -30, 18, DEFAULT_ANALYZER_SETTINGS.micGainDb),
         noiseGateDb: clamp(options.noiseGateDb, -64, -16, DEFAULT_ANALYZER_SETTINGS.noiseGateDb),
         smoothing: clamp(options.smoothing, 20, 90, DEFAULT_ANALYZER_SETTINGS.smoothing)
       };
@@ -1175,7 +1192,7 @@
      */
     updateSettings(partial = {}) {
       if (typeof partial.micGainDb === 'number') {
-        this.settings.micGainDb = clamp(partial.micGainDb, -18, 18, this.settings.micGainDb);
+        this.settings.micGainDb = clamp(partial.micGainDb, -30, 18, this.settings.micGainDb);
         if (this.micGainNode && this.ctx) {
           const linear = Math.pow(10, this.settings.micGainDb / 20);
           this.micGainNode.gain.setTargetAtTime(linear, this.ctx.currentTime, 0.02);
@@ -1814,7 +1831,9 @@
           micActive: this.micActive,
           recordingStatus: this.getRecordingStatus(),
           rmsDb: -100,
-          pitch: { freq: null, clarity: 0, rmsDb: -100 },
+          peakAmp: 0,
+          isClipping: false,
+          pitch: { freq: null, clarity: 0, rmsDb: -100, peakAmp: 0 },
           target: null,
           smoothedCents: null,
           harmonics: emptyHarmonics,
@@ -1984,6 +2003,12 @@
 
       const diagnosis = evaluateToneDiagnosis(activeTarget, metrics, tolerance, pitchContext);
       const displayRmsDb = this.gateOpen ? pitch.rmsDb : -100;
+      const micLinear = Math.pow(10, this.settings.micGainDb / 20);
+      const clipThreshold =
+        this.source === 'mic' && !this.recording.isPlaying
+          ? 0.96 * Math.min(1, micLinear)
+          : 0.96;
+      const isClipping = Boolean(this.gateOpen && (pitch.peakAmp || 0) >= clipThreshold);
 
       const frame = {
         active: Boolean(activeTarget),
@@ -1992,6 +2017,8 @@
         recordingStatus: this.getRecordingStatus(),
         rmsDb: displayRmsDb,
         rawRmsDb: pitch.rmsDb,
+        peakAmp: pitch.peakAmp || 0,
+        isClipping,
         pitch,
         target: activeTarget,
         smoothedCents: this.smoothedCents,
@@ -2020,6 +2047,7 @@
   AnalyzerEngine.detectVibrato = detectVibrato;
   AnalyzerEngine.detectPitchYin = detectPitchYin;
   AnalyzerEngine.extractHarmonics = extractHarmonics;
+  AnalyzerEngine.harmonicDbToDisplayLevel = harmonicDbToDisplayLevel;
   AnalyzerEngine.hpfCompensationDb = hpfCompensationDb;
   AnalyzerEngine.computeTimbreMetrics = computeTimbreMetrics;
   AnalyzerEngine.evaluateTargetPitch = evaluateTargetPitch;

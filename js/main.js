@@ -158,7 +158,7 @@
       bestTones: [null, null, null], // B1..B3 マイ手本保存データ
       activeBestSlot: null,   // null | 0..2
       isBestSaveMode: false,
-      micGainDb: 0,           // -18..18
+      micGainDb: 0,           // -30..18
       noiseGateDb: -36,       // -64..-16
       smoothing: 70           // 20..90
     },
@@ -449,7 +449,7 @@
           });
         }
         if (typeof saved.analyzer.micGainDb === 'number' && Number.isFinite(saved.analyzer.micGainDb)) {
-          state.analyzer.micGainDb = Math.max(-18, Math.min(18, Math.round(saved.analyzer.micGainDb)));
+          state.analyzer.micGainDb = Math.max(-30, Math.min(18, Math.round(saved.analyzer.micGainDb)));
         }
         if (typeof saved.analyzer.noiseGateDb === 'number' && Number.isFinite(saved.analyzer.noiseGateDb)) {
           const roundedGate = Math.round(saved.analyzer.noiseGateDb);
@@ -2173,7 +2173,7 @@
 
     const handleMicGain = (val) => {
       if (typeof val !== 'number' || !Number.isFinite(val)) return;
-      state.analyzer.micGainDb = Math.max(-18, Math.min(18, Math.round(val)));
+      state.analyzer.micGainDb = Math.max(-30, Math.min(18, Math.round(val)));
       if (analyzerEngine) analyzerEngine.updateSettings({ micGainDb: state.analyzer.micGainDb });
       if (dom.setMicGainVal) {
         const sign = state.analyzer.micGainDb > 0 ? '+' : '';

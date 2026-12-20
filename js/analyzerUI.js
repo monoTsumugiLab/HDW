@@ -73,6 +73,17 @@
   }
 
   /**
+   * RMS音量(dBFS)を-60〜0 dBFSの知覚カーブ(0..1)へ変換する（通常演奏で頭打ちせず強弱を自然に表現）
+   * @param {number} rmsDb
+   * @returns {number}
+   */
+  function rmsDbToMeterNorm(rmsDb) {
+    if (!Number.isFinite(rmsDb) || rmsDb <= -60) return 0;
+    const linear = Math.max(0, Math.min(1, (rmsDb + 60) / 60));
+    return Math.pow(linear, 1.9);
+  }
+
+  /**
    * 音色アナライザーUI描画コントローラ
    */
   class AnalyzerUI {
@@ -92,6 +103,7 @@
       this._lastDomUpdateMs = 0;
       this._lastActiveState = false;
       this._lastRecText = '';
+      this._smoothedAmpScale = 0.72;
     }
 
     /**
@@ -195,6 +207,7 @@
         target ? target.freq.toFixed(1) : '-',
         target ? target.modeLabel : '-',
         frame.isLocked ? 1 : 0,
+        frame.isClipping ? 1 : 0,
         frame.source,
         frame.micActive ? 1 : 0,
         recSt.isRecording ? 1 : 0,
@@ -245,7 +258,10 @@
       }
 
       if (dom.tunerModeBadge) {
-        if (recSt.isRecording) {
+        dom.tunerModeBadge.classList.toggle('is-clipping', Boolean(frame.isClipping));
+        if (frame.isClipping) {
+          dom.tunerModeBadge.textContent = 'CLIP · 過大入力';
+        } else if (recSt.isRecording) {
           dom.tunerModeBadge.textContent = target ? `REC中 · ${target.modeLabel}` : 'REC 待機中';
         } else if (recSt.isPlaying) {
           dom.tunerModeBadge.textContent = target ? `LOOP · ${target.modeLabel}` : 'LOOP 再生中';
@@ -407,14 +423,14 @@
 
       // 最下部：ロック進行度バー＆入力レベル(dBFS)バー（待機中は消灯）
       const bottomY = Math.min(h - 6, ledTop + meterRowH + 8);
-      const levelNorm = frame.active ? Math.max(0, Math.min(1, (frame.rmsDb + 64) / 58)) : 0;
+      const levelNorm = frame.active ? rmsDbToMeterNorm(frame.rmsDb) : 0;
       const lockNorm = frame.active ? Math.max(0, Math.min(1, frame.inTuneHoldMs / 400)) : 0;
 
       ctx.fillStyle = '#181a1d';
       ctx.fillRect(padX, bottomY, innerW, 4);
 
       if (levelNorm > 0) {
-        ctx.fillStyle = levelNorm > 0.88 ? '#ef4444' : '#38bdf8';
+        ctx.fillStyle = frame.isClipping || frame.rmsDb > -3 ? '#ef4444' : '#38bdf8';
         ctx.fillRect(padX, bottomY, innerW * levelNorm, 2);
       }
       if (lockNorm > 0) {
@@ -471,23 +487,25 @@
         4
       );
 
-      // dBグリッド線 (-12, -24, -36 dB)
+      // 音量連動スケール（小音量で天井に貼り付かないよう全体の高さを強弱に追従させる）
+      const targetAmpScale = frame.active ? 0.28 + 0.66 * rmsDbToMeterNorm(frame.rmsDb) : 0.72;
+      const smoothAlpha = frame.active
+        ? targetAmpScale > this._smoothedAmpScale
+          ? 0.28
+          : 0.12
+        : 0.15;
+      this._smoothedAmpScale += (targetAmpScale - this._smoothedAmpScale) * smoothAlpha;
+      const ampScale = this._smoothedAmpScale;
+
+      // 補助グリッド線（音量連動スケール下でもチラつかないよう固定割合で薄く描画）
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
       ctx.lineWidth = 1;
-      ctx.font = `500 9px ${FONT_MONO}`;
-      ctx.fillStyle = '#5c645e';
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      [0, -12, -24, -36].forEach((db) => {
-        const norm = (db + 48) / 48;
-        const y = padT + plotH * (1 - norm);
+      [0.25, 0.5, 0.75, 1.0].forEach((ratio) => {
+        const y = padT + plotH * (1 - ratio);
         ctx.beginPath();
         ctx.moveTo(padL, y);
         ctx.lineTo(padL + plotW, y);
         ctx.stroke();
-        if (db !== 0 || detailed) {
-          ctx.fillText(`${db}`, padL - 4, y);
-        }
       });
 
       const live = frame.harmonics || [];
@@ -495,7 +513,7 @@
       const barGap = Math.max(2, slotW * 0.24);
       const barW = Math.max(4, slotW - barGap);
 
-      // 選択楽器のお手本倍音ガイド曲線（緑破線）
+      // 選択楽器のお手本倍音ガイド曲線（緑破線・ライブピーク高さと1:1で連動）
       const guideLevels =
         HD.AnalyzerEngine && typeof HD.AnalyzerEngine.getProfileGuideLevels === 'function'
           ? HD.AnalyzerEngine.getProfileGuideLevels(instrumentKey, maxOrder)
@@ -504,10 +522,11 @@
       for (let idx = 0; idx < maxOrder; idx += 1) {
         const order = idx + 1;
         const xCenter = padL + idx * slotW + slotW * 0.5;
-        const idealNorm =
+        const idealRaw =
           idx < guideLevels.length
             ? guideLevels[idx]
-            : Math.max(0.05, Math.min(1, (20 * Math.log10(Math.pow(order, -0.85)) + 48) / 48));
+            : Math.max(0.05, Math.pow(Math.pow(order, -0.85), 0.55));
+        const idealNorm = idealRaw * ampScale;
         guidePts.push({ x: xCenter, y: padT + plotH * (1 - idealNorm) });
       }
       if (guidePts.length >= 2) {
@@ -533,7 +552,7 @@
 
         // 1. フリーズ比較ゴーストバー（シアン半透明＋上端枠線）
         if (hFrozen && hFrozen.relLevel > 0) {
-          const fH = plotH * hFrozen.relLevel;
+          const fH = plotH * (hFrozen.relLevel * ampScale);
           const fY = padT + plotH - fH;
           ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
           ctx.fillRect(x, fY, barW, fH);
@@ -543,7 +562,7 @@
         }
 
         // 2. ライブ倍音バー
-        const level = frame.active && hLive ? hLive.relLevel : 0;
+        const level = frame.active && hLive ? hLive.relLevel * ampScale : 0;
         if (level > 0) {
           const bH = plotH * level;
           const bY = padT + plotH - bH;
@@ -653,9 +672,9 @@
         ctx.fillText(hz >= 1000 ? `${hz / 1000}k` : String(hz), x, padT + plotH + 4);
       });
 
-      // dB水平グリッド
-      [-20, -40, -60, -80].forEach((db) => {
-        const norm = (db + 96) / 86;
+      // dB水平グリッド（0 dBFSまでフルヘッドルーム表示）
+      [0, -20, -40, -60, -80].forEach((db) => {
+        const norm = (db + 96) / 96;
         const y = padT + plotH * (1 - norm);
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
         ctx.beginPath();
@@ -708,7 +727,7 @@
             const v = Number.isFinite(specDb[b]) ? specDb[b] : -100;
             if (v > maxDb) maxDb = v;
           }
-          const norm = Math.max(0, Math.min(1, (maxDb + 96) / 86));
+          const norm = Math.max(0, Math.min(1, (maxDb + 96) / 96));
           const x = padL + ratio * plotW;
           const y = padT + plotH * (1 - norm);
           if (!started) {
@@ -895,7 +914,7 @@
         const pt = history[i];
         if (pt.t < startT) continue;
         const x = padL + ((pt.t - startT) / windowMs) * plotW;
-        const level = Math.max(0, Math.min(1, (pt.rmsDb + 62) / 52));
+        const level = rmsDbToMeterNorm(pt.rmsDb);
         const halfAmp = level * (plotH * 0.44);
         upperPts.push({ x, y: midY - halfAmp });
         lowerPts.push({ x, y: midY + halfAmp });

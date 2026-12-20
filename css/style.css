@@ -1691,6 +1691,10 @@ body {
   text-overflow: ellipsis;
 }
 
+.tuner-mode-badge.is-clipping {
+  color: #f87171;
+}
+
 .tuner-lock-led {
   font-family: var(--mono-font);
   font-size: 0.6rem;

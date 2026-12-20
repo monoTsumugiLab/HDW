@@ -752,6 +752,78 @@
             Math.abs(finalVib.depthCents - 18) <= 5,
           JSON.stringify({ firstVibMs, onsetDelayMs: firstVibMs === null ? null : firstVibMs - 100, finalVib })
         );
+
+        // 23. 倍音表示カーブ圧縮・クリップ検出・-30dBマイク減衰対応
+        const hLv0 = AE.harmonicDbToDisplayLevel(0);
+        const hLv12 = AE.harmonicDbToDisplayLevel(-12);
+        const hLv24 = AE.harmonicDbToDisplayLevel(-24);
+        const hLv48 = AE.harmonicDbToDisplayLevel(-48);
+
+        const sr23 = 48000;
+        const clipWave = new Float32Array(8192);
+        const normWave = new Float32Array(8192);
+        const adcClipAttenWave = new Float32Array(8192);
+        const attenGain = Math.pow(10, -12 / 20); // -12 dB
+        for (let i = 0; i < 8192; i += 1) {
+          const s = Math.sin(2 * Math.PI * 440 * (i / sr23));
+          const c = Math.max(-1, Math.min(1, 2.0 * s));
+          clipWave[i] = c;
+          normWave[i] = 0.2 * s;
+          adcClipAttenWave[i] = c * attenGain; // ADC側でクリップした後にGainで-12dB下げた波形
+        }
+        const spec23 = new Float32Array(4096).fill(-100);
+        spec23[Math.round(440 / (sr23 / 8192))] = -15;
+
+        const clipEng = new AE(new HD.AudioEngine(), { micGainDb: 0 });
+        clipEng.source = 'mic';
+        clipEng.micActive = true;
+        let fClip;
+        for (let i = 0; i < 4; i += 1) {
+          fClip = clipEng._processBuffers(clipWave, spec23, sr23, 1000 + i * 20, { a4Pitch: 440, toleranceCents: 5 });
+        }
+
+        const normEng = new AE(new HD.AudioEngine(), { micGainDb: 0 });
+        normEng.source = 'mic';
+        normEng.micActive = true;
+        let fNorm;
+        for (let i = 0; i < 4; i += 1) {
+          fNorm = normEng._processBuffers(normWave, spec23, sr23, 1000 + i * 20, { a4Pitch: 440, toleranceCents: 5 });
+        }
+
+        const attenEng = new AE(new HD.AudioEngine(), { micGainDb: -12 });
+        attenEng.source = 'mic';
+        attenEng.micActive = true;
+        attenEng.updateSettings({ micGainDb: -30 });
+        const canMinus30 = attenEng.settings.micGainDb === -30;
+        attenEng.updateSettings({ micGainDb: -12 });
+        let fAdcClip;
+        for (let i = 0; i < 4; i += 1) {
+          fAdcClip = attenEng._processBuffers(adcClipAttenWave, spec23, sr23, 1000 + i * 20, { a4Pitch: 440, toleranceCents: 5 });
+        }
+
+        assert(
+          '倍音表示カーブ圧縮＆クリップ検出＆マイク-30dB対応',
+          hLv0 === 1 &&
+            hLv12 < 0.55 &&
+            hLv24 < 0.28 &&
+            hLv48 === 0 &&
+            fClip.peakAmp >= 0.99 &&
+            fClip.isClipping === true &&
+            fNorm.isClipping === false &&
+            canMinus30 &&
+            fAdcClip.isClipping === true,
+          JSON.stringify({
+            hLv0,
+            hLv12: Number(hLv12.toFixed(3)),
+            hLv24: Number(hLv24.toFixed(3)),
+            hLv48,
+            clipPeak: fClip.peakAmp,
+            isClip: fClip.isClipping,
+            isNormClip: fNorm.isClipping,
+            canMinus30,
+            isAdcClip: fAdcClip.isClipping
+          })
+        );
       } catch (err) {
         fail += 1;
         lines.push(`FAIL 例外 ${err && err.stack ? err.stack : err.message}`);
