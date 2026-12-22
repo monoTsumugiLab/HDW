@@ -6,12 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#18181b">
+  <meta name="theme-color" content="#18191c">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-  <title>Harmony Director — HD-W3 (β)</title>
+  <title>Harmony Director — HD-W3 v3.1-β</title>
   <!-- モダンな欧文・等幅・日本語Webフォント（オフライン直開き時もdisplay=swapでブロックせずローカルフォントへフォールバック） -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,32 +30,32 @@
   <div class="app-shell">
     <!-- 一体型ハードウェア筐体 -->
     <div class="instrument-unit">
-      <!-- 1. トップバー（筐体ブランド・デッキ切替・設定） -->
+      <!-- 1. トップバー（ブランド / 中央モード切替 / 設定） -->
       <header class="chassis-topbar">
         <div class="model-brand">
           <span class="model-code">HD-W3</span>
           <h1 class="model-name">HARMONY DIRECTOR</h1>
-          <span class="version-tag" id="version-tag">v3.0-β</span>
+          <span class="version-tag" id="version-tag">v3.1-β</span>
+        </div>
+        <div class="deck-mode-tabs" role="tablist" aria-label="機能パネル切替">
+          <button type="button" class="topbar-tab is-active" id="tab-harmony" data-deck-mode="harmony" role="tab" aria-selected="true" aria-controls="deck-harmony">
+            ハーモニー
+          </button>
+          <button type="button" class="topbar-tab" id="tab-memory" data-deck-mode="memory" role="tab" aria-selected="false" aria-controls="deck-memory">
+            メモリ
+          </button>
+          <button type="button" class="topbar-tab" id="tab-metronome" data-deck-mode="metronome" role="tab" aria-selected="false" aria-controls="deck-metronome">
+            <span class="metro-mini-dot" id="metro-mini-dot" aria-hidden="true"></span>
+            メトロ
+          </button>
+          <button type="button" class="topbar-tab" id="tab-analyzer" data-deck-mode="analyzer" role="tab" aria-selected="false" aria-controls="deck-analyzer">
+            <span class="analyzer-mini-dot" id="analyzer-mini-dot" aria-hidden="true"></span>
+            分析
+          </button>
         </div>
         <div class="topbar-right">
-          <div class="deck-mode-tabs" role="tablist" aria-label="機能パネル切替">
-            <button type="button" class="topbar-tab is-active" id="tab-harmony" data-deck-mode="harmony" role="tab" aria-selected="true" aria-controls="deck-harmony">
-              ハーモニー
-            </button>
-            <button type="button" class="topbar-tab" id="tab-memory" data-deck-mode="memory" role="tab" aria-selected="false" aria-controls="deck-memory">
-              メモリ
-            </button>
-            <button type="button" class="topbar-tab" id="tab-metronome" data-deck-mode="metronome" role="tab" aria-selected="false" aria-controls="deck-metronome">
-              <span class="metro-mini-dot" id="metro-mini-dot" aria-hidden="true"></span>
-              メトロ
-            </button>
-            <button type="button" class="topbar-tab" id="tab-analyzer" data-deck-mode="analyzer" role="tab" aria-selected="false" aria-controls="deck-analyzer">
-              <span class="analyzer-mini-dot" id="analyzer-mini-dot" aria-hidden="true"></span>
-              分析
-            </button>
-          </div>
           <span class="keyboard-hint" id="keyboard-hint">KEY: A–L ; :  1–4:M  0:音律  ESC:停止</span>
-          <button type="button" class="topbar-btn" id="btn-settings" aria-haspopup="dialog" aria-controls="settings-modal">⚙ 設定</button>
+          <button type="button" class="topbar-btn" id="btn-settings" aria-haspopup="dialog" aria-controls="settings-modal">設定</button>
           <button type="button" class="topbar-btn" id="btn-fullscreen" hidden>全画面</button>
         </div>
       </header>
@@ -89,7 +89,7 @@
           </section>
 
           <div class="primary-switches control-panel-part" aria-label="音律・ホールド操作">
-            <!-- 音律切替（＋純正律キー固定バー） -->
+            <!-- 音律切替（平均律／純正律 AUTO） -->
             <section class="panel-module control-temperament">
               <h2 class="module-label">音律</h2>
               <div class="switch-row-2" role="group" aria-label="音律の選択">
@@ -101,13 +101,6 @@
                   <span class="led" aria-hidden="true"></span>
                   <span class="btn-text">純正律</span>
                 </button>
-              </div>
-              <!-- 純正律の基準ルート（自動判定 / 12調×長短調固定）切替バー -->
-              <div class="pure-key-bar" id="pure-key-bar" aria-label="純正律キー基準">
-                <button type="button" class="mini-btn is-selected" id="btn-pure-auto" aria-pressed="true">AUTO</button>
-                <button type="button" class="mini-btn mini-step" id="btn-pure-key-prev" aria-label="前の調">◀</button>
-                <button type="button" class="pure-key-readout" id="pure-key-value" title="クリックで長調／短調を切替" aria-label="純正律の固定調・長調短調切替">KEY: C</button>
-                <button type="button" class="mini-btn mini-step" id="btn-pure-key-next" aria-label="次の調">▶</button>
               </div>
             </section>
 
@@ -629,7 +622,7 @@
 
         <div class="settings-tabs" role="tablist" aria-label="設定カテゴリ">
           <button type="button" class="settings-tab is-active" data-settings-tab="audio" role="tab" aria-selected="true">音響・音律</button>
-          <button type="button" class="settings-tab" data-settings-tab="keyboard" role="tab" aria-selected="false">鍵盤・操作</button>
+          <button type="button" class="settings-tab" data-settings-tab="keyboard" role="tab" aria-selected="false">表示・鍵盤</button>
           <button type="button" class="settings-tab" data-settings-tab="analyzer" role="tab" aria-selected="false">分析・マイク</button>
         </div>
 
@@ -694,7 +687,7 @@
             <div class="setting-item">
               <div class="setting-info">
                 <div class="setting-name">属七(7th)の第7音</div>
-                <div class="setting-desc">AUTO時の属七・9thに適用。16:9=機能和声向け(既定) / 7:4=倍音列の自然七度(かなり低め) / 9:5=高め</div>
+                <div class="setting-desc">純正律の属七・9thに適用。16:9=機能和声向け(既定) / 7:4=倍音列の自然七度(かなり低め) / 9:5=高め</div>
               </div>
               <div class="switch-row-3 setting-choices" role="group" aria-label="属七の第7音設定">
                 <button type="button" class="ctrl-btn is-selected" data-dom7-mode="pythagorean16_9" aria-pressed="true">
@@ -713,8 +706,25 @@
             </div>
           </div>
 
-          <!-- タブ2：鍵盤・操作 -->
+          <!-- タブ2：表示・鍵盤 -->
           <div class="settings-pane" data-settings-pane="keyboard" role="tabpanel" hidden>
+            <div class="setting-item">
+              <div class="setting-info">
+                <div class="setting-name">テーマカラー</div>
+                <div class="setting-desc">選択状態のアクセント色をアンバー（既定）またはブルーから選べます</div>
+              </div>
+              <div class="switch-row-2 setting-choices" role="group" aria-label="テーマカラーの選択">
+                <button type="button" class="ctrl-btn is-selected" data-theme-option="amber" aria-pressed="true">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">アンバー</span>
+                </button>
+                <button type="button" class="ctrl-btn" data-theme-option="blue" aria-pressed="false">
+                  <span class="led" aria-hidden="true"></span>
+                  <span class="btn-text">ブルー</span>
+                </button>
+              </div>
+            </div>
+
             <div class="setting-item">
               <div class="setting-info">
                 <div class="setting-name">スライド演奏 (グリッサンド)</div>
@@ -755,6 +765,13 @@
               <div class="setting-slider-wrap">
                 <input type="range" id="set-key-width" min="40" max="180" step="5" value="100" aria-label="鍵盤の横幅">
                 <span class="fader-readout wide" id="set-key-width-val">100%</span>
+              </div>
+            </div>
+
+            <div class="setting-item shortcut-guide-item">
+              <div class="setting-info">
+                <div class="setting-name">PCキーボード操作</div>
+                <div class="setting-desc shortcut-guide-text"><code>A–L ; :</code> 演奏 ／ <code>1–4</code> メモリ ／ <code>0</code> 音律切替 ／ <code>ESC</code> 停止（IMEオフ推奨）</div>
               </div>
             </div>
           </div>

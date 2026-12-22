@@ -1,5 +1,5 @@
 /* ==========================================================================
-   main.js - HD-W3 v3.0-β アプリケーション全体制御・永続化・音色アナライザー統合
+   main.js - HD-W3 v3.1-β アプリケーション全体制御・永続化・音色アナライザー統合
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -73,6 +73,8 @@
   const MIN_KEY_WIDTH_SCALE = 40;
   const MAX_KEY_WIDTH_SCALE = 180;
   const DEFAULT_KEY_WIDTH_SCALE = 100;
+  const DEFAULT_THEME = 'amber';
+  const THEME_OPTIONS = ['amber', 'blue'];
 
   const DEFAULT_KEYBOARD_HINT = 'KEY: A–L ; :  1–4:M  0:音律  ESC:停止';
   const IME_WARNING_HINT = '※PCキー演奏時は半角英数（IMEオフ）にしてください';
@@ -126,6 +128,7 @@
     pureKeyScale: 'major',    // 'major' | 'minor'（調固定時の長調／短調）
     dom7Mode: DEFAULT_DOM7_MODE, // 'pythagorean16_9' | 'harmonic7_4' | 'just9_5'
     keyLabelMode: 'c_only',   // 'c_only' | 'all_white' | 'with_shortcut'
+    theme: DEFAULT_THEME,     // 'amber' | 'blue'
     glissandoEnabled: true,   // 鍵盤スライド演奏（グリッサンド）
     keyWidthScale: DEFAULT_KEY_WIDTH_SCALE, // 60〜180 (%)
     transpose: 0,             // 0 | -2 | 3 | 5
@@ -277,6 +280,7 @@
         pureRootPc: state.pureRootPc,
         pureKeyScale: state.pureKeyScale,
         dom7Mode: state.dom7Mode,
+        theme: state.theme,
         keyLabelMode: state.keyLabelMode,
         glissandoEnabled: state.glissandoEnabled,
         keyWidthScale: state.keyWidthScale,
@@ -328,18 +332,13 @@
       if (saved.temperament === 'pure' || saved.temperament === 'equal') {
         state.temperament = saved.temperament;
       }
-      if (saved.pureRootMode === 'auto' || saved.pureRootMode === 'key') {
-        state.pureRootMode = saved.pureRootMode;
-      }
-      if (Number.isInteger(saved.pureRootPc) && saved.pureRootPc >= 0 && saved.pureRootPc <= 11) {
-        state.pureRootPc = saved.pureRootPc;
-      }
-      if (saved.pureKeyScale === 'major' || saved.pureKeyScale === 'minor') {
-        state.pureKeyScale = saved.pureKeyScale;
-      }
+      // 純正律は AUTO 専用のため、過去の保存データに key 固定が残っていても読み込まない
       // 旧データの harmonic7_4（旧既定値）は破棄して新既定値 16:9 を使う
       if (!isLegacyDom7 && DOM7_MODES.includes(saved.dom7Mode)) {
         state.dom7Mode = saved.dom7Mode;
+      }
+      if (THEME_OPTIONS.includes(saved.theme)) {
+        state.theme = saved.theme;
       }
       if (
         saved.keyLabelMode === 'c_only' ||
@@ -658,43 +657,11 @@
    * コントロールパネルのボタン状態・数値表示を最新状態へ同期する
    */
   function syncControlPanel() {
-    const isPure = state.temperament === 'pure';
-    const rootNames = HD.Temperament ? HD.Temperament.NOTE_NAMES_FLAT : ['C'];
-
     dom.temperamentBtns.forEach((btn) => {
       const selected = btn.dataset.temperament === state.temperament;
       btn.classList.toggle('is-selected', selected);
       btn.setAttribute('aria-pressed', String(selected));
     });
-
-    // 純正律キー固定バー（平均律時は見た目だけでなくdisabled属性でも確実に無効化）
-    if (dom.pureKeyBar) {
-      dom.pureKeyBar.classList.toggle('is-disabled', !isPure);
-    }
-    if (dom.btnPureAuto) {
-      const isAuto = state.pureRootMode === 'auto';
-      dom.btnPureAuto.disabled = !isPure;
-      dom.btnPureAuto.classList.toggle('is-selected', isAuto);
-      dom.btnPureAuto.setAttribute('aria-pressed', String(isAuto));
-    }
-    if (dom.btnPureKeyPrev) dom.btnPureKeyPrev.disabled = !isPure;
-    if (dom.btnPureKeyNext) dom.btnPureKeyNext.disabled = !isPure;
-
-    if (dom.pureKeyValue) {
-      const baseName = rootNames[state.pureRootPc] || 'C';
-      const scaleSuffix = state.pureKeyScale === 'minor' ? 'm' : '';
-      const keyName = `${baseName}${scaleSuffix}`;
-      const prefix = state.transpose !== 0 ? '実音:' : 'KEY: ';
-      const isKeyFixed = isPure && state.pureRootMode === 'key';
-      dom.pureKeyValue.disabled = !isPure;
-      const scaleLabel = state.pureKeyScale === 'minor' ? 'min' : 'Maj';
-      dom.pureKeyValue.textContent =
-        state.pureRootMode === 'key'
-          ? `${prefix}${baseName} ${scaleLabel} ⇄`
-          : `(${baseName} ${scaleLabel})`;
-      dom.pureKeyValue.classList.toggle('is-key-fixed', isKeyFixed);
-      dom.pureKeyValue.classList.toggle('is-minor', isKeyFixed && state.pureKeyScale === 'minor');
-    }
 
     dom.transposeBtns.forEach((btn) => {
       const selected = Number(btn.dataset.transpose) === state.transpose;
@@ -1102,15 +1069,7 @@
    */
   function updateDisplayPanel() {
     const isPure = state.temperament === 'pure';
-    const rootNames = HD.Temperament ? HD.Temperament.NOTE_NAMES_FLAT : ['C'];
-    const fixedKeyName = `${rootNames[state.pureRootPc] || 'C'}${state.pureKeyScale === 'minor' ? 'm' : ''}`;
-
-    if (isPure) {
-      dom.statusTemperament.textContent =
-        state.pureRootMode === 'key' ? `純正律 KEY:${fixedKeyName}` : '純正律 AUTO';
-    } else {
-      dom.statusTemperament.textContent = '平均律 EQUAL';
-    }
+    dom.statusTemperament.textContent = isPure ? '純正律 AUTO' : '平均律 EQUAL';
     dom.statusTemperament.classList.toggle('is-pure', isPure);
     dom.statusTemperament.classList.toggle('is-equal', !isPure);
 
@@ -1239,6 +1198,13 @@
     if (dom.dom7ModeBtns) {
       dom.dom7ModeBtns.forEach((btn) => {
         const selected = btn.dataset.dom7Mode === state.dom7Mode;
+        btn.classList.toggle('is-selected', selected);
+        btn.setAttribute('aria-pressed', String(selected));
+      });
+    }
+    if (dom.themeBtns) {
+      dom.themeBtns.forEach((btn) => {
+        const selected = btn.dataset.themeOption === state.theme;
         btn.classList.toggle('is-selected', selected);
         btn.setAttribute('aria-pressed', String(selected));
       });
@@ -1515,11 +1481,6 @@
     dom.keyboardHint = document.getElementById('keyboard-hint');
 
     dom.temperamentBtns = document.querySelectorAll('[data-temperament]');
-    dom.pureKeyBar = document.getElementById('pure-key-bar');
-    dom.btnPureAuto = document.getElementById('btn-pure-auto');
-    dom.btnPureKeyPrev = document.getElementById('btn-pure-key-prev');
-    dom.pureKeyValue = document.getElementById('pure-key-value');
-    dom.btnPureKeyNext = document.getElementById('btn-pure-key-next');
 
     dom.transposeBtns = document.querySelectorAll('[data-transpose]');
     dom.btnHold = document.getElementById('btn-hold');
@@ -1639,6 +1600,7 @@
     dom.setPhaseDispersion = document.getElementById('set-phase-dispersion');
     dom.setPhaseDispersionText = document.getElementById('set-phase-dispersion-text');
     dom.dom7ModeBtns = document.querySelectorAll('[data-dom7-mode]');
+    dom.themeBtns = document.querySelectorAll('[data-theme-option]');
     dom.labelModeBtns = document.querySelectorAll('[data-label-mode]');
     dom.setKeyWidth = document.getElementById('set-key-width');
     dom.setKeyWidthVal = document.getElementById('set-key-width-val');
@@ -1648,6 +1610,9 @@
     dom.setNoiseGateVal = document.getElementById('set-noise-gate-val');
     dom.setAnalyzerSmooth = document.getElementById('set-analyzer-smooth');
     dom.setAnalyzerSmoothVal = document.getElementById('set-analyzer-smooth-val');
+
+    // 保存済みのテーマカラーを初期描画前に適用する
+    applyTheme(state.theme);
 
     // 音声エンジンの初期化（running復帰時に待機和音とメトロノームを自動再同期）
     audioEngine = new HD.AudioEngine({
@@ -1784,37 +1749,6 @@
         recalculateAndSync();
       });
     });
-
-    dom.btnPureAuto.addEventListener('click', () => {
-      state.pureRootMode = 'auto';
-      saveStateToStorage();
-      syncControlPanel();
-      recalculateAndSync();
-    });
-
-    const shiftPureKey = (delta) => {
-      state.pureRootMode = 'key';
-      state.pureRootPc = (state.pureRootPc + delta + 12) % 12;
-      saveStateToStorage();
-      syncControlPanel();
-      recalculateAndSync();
-    };
-    dom.btnPureKeyPrev.addEventListener('click', () => shiftPureKey(-1));
-    dom.btnPureKeyNext.addEventListener('click', () => shiftPureKey(1));
-
-    // 中央の調表示ボタン：AUTO時は調固定(KEY)へ切替、調固定時は長調(Major)／短調(minor)を切替
-    if (dom.pureKeyValue) {
-      dom.pureKeyValue.addEventListener('click', () => {
-        if (state.pureRootMode !== 'key') {
-          state.pureRootMode = 'key';
-        } else {
-          state.pureKeyScale = state.pureKeyScale === 'major' ? 'minor' : 'major';
-        }
-        saveStateToStorage();
-        syncControlPanel();
-        recalculateAndSync();
-      });
-    }
 
     dom.transposeBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2396,6 +2330,17 @@
       });
     });
 
+    dom.themeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextTheme = btn.dataset.themeOption;
+        if (!THEME_OPTIONS.includes(nextTheme)) return;
+        state.theme = nextTheme;
+        applyTheme(state.theme);
+        saveStateToStorage();
+        syncSettingsModal();
+      });
+    });
+
     dom.labelModeBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         state.keyLabelMode = btn.dataset.labelMode;
@@ -2492,6 +2437,8 @@
 
     dom.btnSettingsReset.addEventListener('click', () => {
       state.dom7Mode = DEFAULT_DOM7_MODE;
+      state.theme = DEFAULT_THEME;
+      applyTheme(state.theme);
       state.keyLabelMode = 'c_only';
       state.glissandoEnabled = true;
       if (keyboardUI && typeof keyboardUI.setGlissandoEnabled === 'function') {
@@ -2759,6 +2706,17 @@
     }
     saveStateToStorage();
     return getSettings();
+  }
+
+  /**
+   * 選択されたUIテーマカラー（アンバー既定 / ブルー）をルート要素へ反映する
+   * @param {'amber'|'blue'} theme
+   */
+  function applyTheme(theme) {
+    const normalized = THEME_OPTIONS.includes(theme) ? theme : DEFAULT_THEME;
+    document.documentElement.dataset.theme = normalized;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', '#18191c');
   }
 
   /**

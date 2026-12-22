@@ -5,7 +5,7 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'hd-w3-cache-v3';
+const CACHE_NAME = 'hd-w3-cache-v3.1';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

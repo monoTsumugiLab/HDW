@@ -1,13 +1,13 @@
 {
-  "name": "Harmony Director — HD-W3 (Beta)",
-  "short_name": "HD-W3 β",
+  "name": "Harmony Director — HD-W3 (v3.1-β)",
+  "short_name": "HD-W3 3.1β",
   "description": "吹奏楽・合唱の基礎合奏向け純正律キーボード＆リアルタイム音色アナライザー",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "landscape",
-  "background_color": "#111113",
-  "theme_color": "#18181b",
+  "background_color": "#111214",
+  "theme_color": "#18191c",
   "icons": [
     {
       "src": "icons/icon-192.png",
