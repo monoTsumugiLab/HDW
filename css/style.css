@@ -2628,7 +2628,7 @@ body {
   .keyboard {
     flex: 1 1 auto;
     height: 100%;
-    min-height: 96px;
+    min-height: 72px;
   }
 }
 
@@ -2673,17 +2673,29 @@ body {
   .keyboard {
     flex: 1 1 auto;
     height: 100%;
-    min-height: 96px;
+    min-height: 72px;
   }
 }
 
 /* コンパクト高さ（スマホ横画面 / 縦持ち90度回転スマホ） */
 @media (max-height: 540px), (orientation: portrait) and (pointer: coarse) and (max-width: 599px) {
   .chassis-topbar {
+    grid-template-areas: none;
     grid-template-columns: auto 1fr auto;
-    padding: var(--space-1) var(--space-2);
+    padding: 2px var(--space-2);
     gap: var(--space-2);
-    min-height: 32px;
+    min-height: 28px;
+  }
+
+  .model-brand,
+  .deck-mode-tabs,
+  .topbar-right {
+    grid-area: auto;
+  }
+
+  .deck-mode-tabs {
+    width: auto;
+    justify-content: center;
   }
 
   .model-name,
@@ -2692,20 +2704,21 @@ body {
   }
 
   .topbar-tab {
-    height: 24px;
+    flex: 0 0 auto;
+    height: 22px;
     padding: 0 var(--space-2);
     font-size: 0.68rem;
   }
 
   .topbar-btn {
-    height: 24px;
+    height: 22px;
     padding: 0 var(--space-2);
     font-size: 0.68rem;
   }
 
   .upper-deck {
-    padding: var(--space-1) var(--space-2);
-    gap: var(--space-1);
+    padding: 3px var(--space-2);
+    gap: 3px;
   }
 
   .deck-row-primary {
@@ -2718,8 +2731,8 @@ body {
   }
 
   .deck-row-secondary {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.88fr) minmax(0, 0.92fr) minmax(0, 1.7fr);
-    gap: var(--space-1);
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.12fr) minmax(0, 1.04fr) minmax(0, 1.52fr);
+    gap: 3px;
   }
 
   .deck-row-secondary.memory-panel {
@@ -2727,7 +2740,23 @@ body {
   }
 
   .deck-row-secondary.analyzer-panel {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 0.85fr);
+    grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.56fr) minmax(0, 1.38fr) minmax(0, 0.98fr);
+  }
+
+  .control-analyzer-view .switch-row-4 {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 0.85fr) minmax(0, 1.45fr) minmax(0, 0.85fr);
+    gap: 2px;
+  }
+
+  .deck-row-secondary.analyzer-panel .ctrl-btn {
+    font-size: 0.58rem;
+    padding: 2px 1px;
+    letter-spacing: -0.02em;
+  }
+
+  .control-analyzer-compare .switch-row-2.compact {
+    grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.38fr);
+    gap: 2px;
   }
 
   .control-transpose,
@@ -2737,8 +2766,8 @@ body {
   }
 
   .lcd-screen {
-    padding: var(--space-1) var(--space-2);
-    gap: 2px;
+    padding: 3px 6px;
+    gap: 1px;
     border-radius: var(--radius-xs);
   }
 
@@ -2747,23 +2776,23 @@ body {
   }
 
   .status-cell {
-    font-size: 0.62rem;
-    padding: 1px var(--space-1);
+    font-size: 0.6rem;
+    padding: 1px 3px;
   }
 
   .lcd-main {
-    height: 1.95rem;
-    min-height: 1.95rem;
+    height: 1.55rem;
+    min-height: 1.55rem;
     gap: 0;
   }
 
   .note-chord-display {
-    font-size: 0.96rem;
+    font-size: 0.9rem;
     gap: 2px var(--space-2);
   }
 
   .concert-pitch-display {
-    font-size: 0.66rem;
+    font-size: 0.64rem;
   }
 
   .lcd-sub {
@@ -2771,18 +2800,19 @@ body {
   }
 
   .cent-display {
-    font-size: 0.62rem;
-    height: 0.85rem;
+    font-size: 0.6rem;
+    height: 0.78rem;
   }
 
   .panel-module {
-    padding: var(--space-1) var(--space-2);
-    gap: var(--space-1);
+    padding: 3px var(--space-1);
+    gap: 2px;
     border-radius: var(--radius-xs);
   }
 
   .module-label {
-    font-size: 0.62rem;
+    font-size: 0.58rem;
+    line-height: 1.1;
   }
 
   .ctrl-btn,
@@ -2790,19 +2820,19 @@ body {
   .stepper-value,
   .switch-row-2.compact .ctrl-btn,
   .switch-row-3.compact .ctrl-btn {
-    min-height: 28px;
-    padding: 2px var(--space-1);
-    font-size: 0.68rem;
+    min-height: 25px;
+    padding: 2px 3px;
+    font-size: 0.65rem;
     gap: 2px;
     border-radius: var(--radius-xs);
   }
 
   .switch-row-4.compact .ctrl-btn,
   .switch-row-5.compact .ctrl-btn {
-    min-height: 24px;
-    padding: 2px 1px;
-    font-size: 0.62rem;
-    gap: 2px;
+    min-height: 22px;
+    padding: 1px;
+    font-size: 0.6rem;
+    gap: 1px;
   }
 
   .led {
@@ -2811,17 +2841,17 @@ body {
   }
 
   .voice-vol-stack {
-    gap: var(--space-1);
+    gap: 2px;
   }
 
   .fader-control input[type="range"] {
-    height: 18px;
+    height: 16px;
   }
 
   .mini-btn {
-    height: 22px;
+    height: 20px;
     padding: 0 var(--space-1);
-    font-size: 0.64rem;
+    font-size: 0.62rem;
   }
 
   .preset-caption {
@@ -2829,13 +2859,20 @@ body {
   }
 
   .mini-btn.preset-btn {
-    height: 20px;
+    height: 18px;
     padding: 0 var(--space-1);
-    font-size: 0.62rem;
+    font-size: 0.6rem;
   }
 
   .stepper-control {
-    grid-template-columns: 26px minmax(0, 1fr) 26px;
+    grid-template-columns: 20px minmax(0, 1fr) 20px;
+    gap: 2px;
+  }
+
+  .stepper-value {
+    font-size: 0.62rem;
+    padding: 0 2px;
+    letter-spacing: -0.03em;
   }
 
   .keybed-frame {
@@ -2847,7 +2884,7 @@ body {
   .keyboard {
     flex: 1 1 auto;
     height: 100%;
-    min-height: 96px;
+    min-height: 72px;
   }
 
   .key.white-key {
@@ -2865,7 +2902,12 @@ body {
 
   .settings-header,
   .settings-footer {
-    padding: var(--space-2) var(--space-3);
+    padding: 4px var(--space-3);
+  }
+
+  .settings-tab {
+    padding: 4px var(--space-2);
+    font-size: 0.7rem;
   }
 
   .settings-body {
@@ -2882,34 +2924,51 @@ body {
   }
 
   .setting-name {
-    font-size: 0.76rem;
+    font-size: 0.74rem;
   }
 
   .setting-desc {
-    font-size: 0.66rem;
+    font-size: 0.64rem;
   }
 
   .setting-choices,
   .setting-slider-wrap {
-    min-width: 152px;
+    min-width: 140px;
+  }
+
+  .setting-choices.switch-row-3 {
+    min-width: 11.5rem;
   }
 
   /* アナライザー */
   .instrument-unit.is-analyzer-mode .analyzer-stage {
     padding: 0 var(--space-2) var(--space-1);
-    gap: var(--space-1);
+    gap: 3px;
   }
 
   .analyzer-subbar {
-    min-height: 28px;
-    padding: 2px var(--space-2);
-    gap: var(--space-2);
+    min-height: 24px;
+    padding: 2px var(--space-1);
+    gap: var(--space-1);
+  }
+
+  .subbar-group {
+    gap: 3px;
+  }
+
+  .subbar-sep {
+    margin: 0 2px;
+    height: 12px;
+  }
+
+  .rec-time-readout {
+    min-width: 58px;
   }
 
   .analyzer-subbar .mini-btn {
     height: 20px;
-    padding: 0 var(--space-1);
-    font-size: 0.62rem;
+    padding: 0 4px;
+    font-size: 0.6rem;
   }
 
   .subbar-label,
@@ -2918,7 +2977,7 @@ body {
   }
 
   .analyzer-grid {
-    grid-template-columns: minmax(160px, 32%) minmax(0, 1fr);
+    grid-template-columns: minmax(176px, 36%) minmax(0, 1fr);
     gap: var(--space-1);
   }
 
@@ -2926,62 +2985,70 @@ body {
   .analyzer-right-pane,
   .analyzer-right-pane[data-view-mode="integrated"] .analyzer-bottom-split,
   .analyzer-right-pane[data-view-mode="waveform"] .analyzer-bottom-split {
-    gap: var(--space-1);
+    gap: 3px;
   }
 
   .tuner-card {
-    padding: var(--space-1) var(--space-2);
+    padding: 3px 6px;
     gap: 2px;
     border-radius: var(--radius-xs);
   }
 
   .tuner-note {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
   }
 
   .tuner-cents {
-    font-size: 0.74rem;
+    font-size: 0.72rem;
   }
 
   .tuner-freq,
   .tuner-mode-badge {
-    font-size: 0.62rem;
+    font-size: 0.6rem;
   }
 
   .tuner-meter-wrap {
-    height: 30px;
+    height: 24px;
   }
 
   .diagnosis-card {
-    padding: var(--space-1) var(--space-2);
+    padding: 3px 5px;
     gap: 2px;
     border-radius: var(--radius-xs);
   }
 
   .diag-summary {
-    padding: 2px var(--space-2);
-    font-size: 0.62rem;
+    padding: 2px var(--space-1);
+    font-size: 0.58rem;
   }
 
   .diag-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
     gap: 2px;
   }
 
   .diag-row {
-    grid-template-columns: 2.1rem 1.25rem minmax(0, 1fr);
-    gap: var(--space-1);
-    padding: 2px var(--space-1);
+    grid-template-columns: auto 1.1rem minmax(0, 1fr);
+    gap: 2px;
+    padding: 2px 3px;
   }
 
   .diag-label,
   .diag-badge,
   .diag-text {
-    font-size: 0.62rem;
+    font-size: 0.58rem;
   }
 
   .analyzer-left-pane {
     overflow-y: auto;
     overflow-x: hidden;
+    scrollbar-width: none;
+  }
+
+  .analyzer-left-pane::-webkit-scrollbar {
+    display: none;
   }
 
   .instrument-unit.is-analyzer-mode.is-analyzer-split .analyzer-stage {
@@ -2991,20 +3058,20 @@ body {
 
   .instrument-unit.is-analyzer-mode.is-analyzer-split .keybed-frame {
     flex: 0.85 1 0;
-    min-height: 64px;
+    min-height: 60px;
     padding: 0 var(--space-2) var(--space-1);
   }
 
   .instrument-unit.is-analyzer-mode.is-analyzer-split .keyboard {
-    min-height: 58px;
+    min-height: 54px;
+  }
+
+  .instrument-unit.is-analyzer-mode.is-analyzer-split .tuner-card {
+    flex: 1 1 auto;
+    justify-content: space-between;
   }
 
   .instrument-unit.is-analyzer-mode.is-analyzer-split .diagnosis-card {
-    padding: 2px var(--space-1);
-    flex: 0 0 auto;
-  }
-
-  .instrument-unit.is-analyzer-mode.is-analyzer-split .diag-list {
     display: none;
   }
 }
